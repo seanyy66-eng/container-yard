@@ -1,4 +1,4 @@
-# Container Yard
+# Dylan's Shipment Yard 6-7
 
 A browser first-person shooter with bots, online 1v1 and free-for-all rooms, loot boxes and an admin panel.
 
@@ -33,7 +33,7 @@ The game page and the multiplayer server are hosted separately:
    Railway finds `package.json` at the top of the repo and runs `npm start`. You don't need to change any settings.
 3. When the deploy finishes, open the service → **Settings → Networking → Generate Domain**.
 4. Copy the address it gives you, e.g. `https://container-yard-production.up.railway.app`.
-   Open it in a browser. You should see "Container Yard game server is running."
+   Open it in a browser. You should see "Dylan's Shipment Yard 6-7 game server is running."
 
 Optional: under **Variables**, add `CLIENT_ORIGIN` = your Vercel address (step 3). Then only your game site can connect.
 

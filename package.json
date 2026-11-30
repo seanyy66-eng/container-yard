@@ -1,8 +1,8 @@
 {
-  "name": "container-yard-server",
+  "name": "dylans-shipment-yard-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Multiplayer server for the Container Yard browser FPS",
+  "description": "Multiplayer server for the Dylan's Shipment Yard 6-7 browser FPS",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js"

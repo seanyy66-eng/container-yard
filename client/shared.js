@@ -1,4 +1,4 @@
-/* Container Yard - shared game rules.
+/* Dylan's Shipment Yard 6-7 - shared game rules.
    Loaded by the browser (window.CY) and by the Node server (require).
    Weapon stats, the map's collision boxes and the hit maths live here so
    the client and the server always agree. */

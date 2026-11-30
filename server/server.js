@@ -1,4 +1,4 @@
-/* Container Yard - multiplayer server
+/* Dylan's Shipment Yard 6-7 - multiplayer server
    Node.js + Socket.IO. Rooms with 4-letter codes, 1v1 duels or free-for-all (up to 8).
    The server owns health, damage, kills, loot, pickups, grenades and admin actions,
    and checks every shot against the map with lag compensation. */
@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
   res.setHeader('access-control-allow-origin', '*');
   if (req.url.startsWith('/health')) { res.end('ok'); return; }
   res.setHeader('content-type', 'text/plain; charset=utf-8');
-  res.end(`Container Yard game server is running.\nRooms: ${rooms.size}\nPlayers online: ${io.engine.clientsCount}\n`);
+  res.end(`Dylan's Shipment Yard 6-7 game server is running.\nRooms: ${rooms.size}\nPlayers online: ${io.engine.clientsCount}\n`);
 });
 const io = new Server(server, { cors: { origin: ORIGINS }, transports: ['websocket', 'polling'], pingInterval: 10000, pingTimeout: 8000, maxHttpBufferSize: 64e3 });
 
@@ -377,4 +377,4 @@ io.on('connection', sock => {
   });
 });
 
-server.listen(PORT, () => console.log(`Container Yard server listening on port ${PORT}`));
+server.listen(PORT, () => console.log(`Dylan's Shipment Yard 6-7 server listening on port ${PORT}`));
