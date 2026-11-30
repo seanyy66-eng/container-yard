@@ -150,7 +150,8 @@ kbd{font:600 13px Barlow,sans-serif;background:#262c35;border:1px solid #3a424e;
 <div id="online" class="ov"><div class="panel" style="max-width:760px">
   <div class="head"><h2>Play online</h2><button data-go="back" id="on_back">Back</button></div>
   <div id="on_join">
-    <div class="grid"><label>Your name <input id="on_name" maxlength="16" autocomplete="nickname"></label><label>Game server <input id="on_url" placeholder="https://your-server.up.railway.app" autocomplete="off"></label></div>
+    <div class="grid"><label>Your name <input id="on_name" maxlength="16" autocomplete="nickname"></label></div>
+    <details id="on_adv" style="margin-top:8px"><summary class="mut" style="cursor:pointer">Advanced · game server</summary><label style="margin-top:8px">Game server address <input id="on_url" placeholder="https://your-server.up.railway.app" autocomplete="off"></label></details>
     <div class="card"><h3 style="margin-top:0">Create a room</h3><div class="grid"><label>Mode <select id="on_mode"><option value="1v1">1v1 duel</option><option value="ffa">Free-for-all · up to 8 players</option></select></label></div>
       <div class="row"><button class="pri" data-net="create">Create room</button></div><p class="mut">You get a 4-letter code to send to your opponent, and you become the room's admin.</p></div>
     <div class="card"><h3 style="margin-top:0">Join a room</h3><div class="row" style="margin-top:0"><label style="flex:1">Room code <input id="on_code" maxlength="4" autocomplete="off" style="text-transform:uppercase;letter-spacing:.2em"></label><button class="pri" data-net="join">Join</button></div></div>
@@ -961,7 +962,8 @@ $('#adminBody').addEventListener('change',e=>{const t=e.target,id=t.id;
  else if(t.dataset.spot!==undefined){settings.spots[+t.dataset.spot]=t.value;buildPickups();log(`${pickups[+t.dataset.spot].name}: ${WEAPONS[t.value].name}`)}});
 /* ================= ONLINE MULTIPLAYER ================= */
 const SIO_URL='https://cdn.jsdelivr.net/npm/socket.io-client@4.8.1/dist/socket.io.min.js';
-function defaultServer(){if(window.CY_SERVER_URL)return String(window.CY_SERVER_URL).replace(/\/+$/,'');const h=location.hostname;return(!h||h==='localhost'||h==='127.0.0.1')?'http://localhost:3000':''}
+const BUILTIN_SERVER='https://container-yard-production.up.railway.app';
+function defaultServer(){if(window.CY_SERVER_URL)return String(window.CY_SERVER_URL).replace(/\/+$/,'');if(BUILTIN_SERVER&&!/^(localhost|127\.0\.0\.1)?$/.test(location.hostname))return BUILTIN_SERVER;const h=location.hostname;return(!h||h==='localhost'||h==='127.0.0.1')?'http://localhost:3000':''}
 function loadIO(){return new Promise((res,rej)=>{if(window.io)return res();const s=document.createElement('script');s.src=SIO_URL;s.onload=()=>res();s.onerror=()=>rej(new Error('Could not load the multiplayer library. Check your connection.'));document.head.appendChild(s)})}
 function connectTo(url){return new Promise((res,rej)=>{const s=window.io(url,{transports:['websocket'],reconnection:false,timeout:8000});
  const fail=()=>{s.close();rej(new Error('Could not reach the game server at '+url+'. Check the address and that the server is running.'))};s.once('connect',()=>{s.off('connect_error',fail);res(s)});s.once('connect_error',fail)})}
@@ -1072,7 +1074,7 @@ setInterval(()=>{if(net.on&&state.playing&&!state.ended&&player.alive&&net.sock&
 setInterval(()=>{if(!net.sock||!net.sock.connected)return;const c0=Date.now();net.sock.emit('png',0,st=>{const c1=Date.now(),rtt=c1-c0,off=st+rtt/2-c1;net.rtt=net.rtt?lerp(net.rtt,rtt,.3):rtt;net.offset=net.synced?lerp(net.offset,off,.2):off;net.synced=true})},2000);
 
 function renderOnline(){const L=net.lobby;$('#on_join').hidden=net.on;$('#on_lobby').hidden=!net.on;$('#on_back').hidden=net.on;
- if(!net.on){if(!$('#on_name').value)$('#on_name').value=prefs.netName||'';if(!$('#on_url').value)$('#on_url').value=prefs.netUrl||defaultServer();return}
+ if(!net.on){if(!$('#on_name').value)$('#on_name').value=prefs.netName||'';if(!$('#on_url').value)$('#on_url').value=defaultServer()||prefs.netUrl||'';$('#on_adv').open=!$('#on_url').value;return}
  if(!L){$('#on_lobby').innerHTML='<p>Joining…</p>';return}
  const adm=state.isAdmin,S_=L.settings,log_=$('#lb_log')?$('#lb_log').innerHTML:'';
  $('#on_lobby').innerHTML=`<div class="lb"><div>
