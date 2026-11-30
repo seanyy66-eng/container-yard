@@ -77,12 +77,16 @@ function addPlayer(R, sock, m) {
     alive: false, hp: 100, armor: 0, kills: 0, deaths: 0, streak: 0, weps: [], grenades: 2, lastShot: 0, lastKnife: 0, lastHit: 0, respawnAt: 0, protectUntil: 0,
     hist: [], budget: 5, lastSt: now(), loadout: cleanLo(m && m.loadout), me: sanitizeMe(m && m.me), ab: {}, odUntil: 0, dashUntil: 0, pushUntil: 0, lastChat: 0 };
   if (!P.loadout.primary) P.loadout.primary = 'ar';
+  if (superPassOk(m && m.superPass)) sock.data.super = true;
+  P.superUnlocked = !!sock.data.super;
   R.players.set(P.id, P); sock.join(R.code); sock.data.room = R.code; return P;
 }
 const pub = P => ({ id: P.id, name: P.name, color: P.color, kills: P.kills, deaths: P.deaths });
 const isAdmin = (R, P) => R.admin === P.id;
-// Superpower mode: the admin decides who may use it, each player sets their own powers
-const superOk = (R, P) => { const m = R.settings.superMode; return m === 'all' || (m === 'admin' && isAdmin(R, P)) || (m === 'list' && (R.settings.superList || []).includes(P.name)); };
+// Superpower mode is password protected. The server checks the password, so it can't be skipped in the browser.
+const SUPER_PASSWORD = process.env.SUPER_PASSWORD || '';
+const superPassOk = p => typeof p === 'string' && p.length > 0 && (SUPER_PASSWORD ? p === SUPER_PASSWORD : CY.hash(p) === CY.SUPER_HASH);
+const superOk = (R, P) => !!P.superUnlocked;
 const powers = (R, P) => superOk(R, P) && P.me && P.me.on;
 const maxHp = (R, P) => powers(R, P) ? P.me.maxHp : R.settings.maxHp;
 const infAmmo = (R, P) => R.settings.infAmmo || (powers(R, P) && P.me.infAmmo);
@@ -232,6 +236,16 @@ io.on('connection', sock => {
   const reply = (ack, v) => { if (typeof ack === 'function') ack(v); };
 
   sock.on('png', (_, ack) => reply(ack, now()));
+  sock.data.superTries = [];
+  sock.on('superAuth', (m, ack) => {
+    const t = now(); sock.data.superTries = sock.data.superTries.filter(x => t - x < 60000);
+    if (sock.data.superTries.length >= 6) return reply(ack, { ok: false, err: 'Too many tries. Wait a minute and try again.' });
+    sock.data.superTries.push(t);
+    const ok = superPassOk(m && m.pass); if (ok) sock.data.super = true;
+    const { P } = ctx(); if (P && ok) P.superUnlocked = true;
+    reply(ack, ok ? { ok: true } : { ok: false, err: 'Wrong password.' });
+  });
+  sock.on('superLock', () => { sock.data.super = false; const { P } = ctx(); if (P) P.superUnlocked = false; });
   sock.on('create', (m, ack) => {
     leave(sock); const R = newRoom(m && m.mode, m && m.pass); rooms.set(R.code, R);
     const P = addPlayer(R, sock, m); R.admin = P.id;

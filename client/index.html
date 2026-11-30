@@ -475,7 +475,7 @@ function makeEnt(name,isBot,color){return{name,isBot,color,pos:new V3(),vel:new 
  mesh:isBot?makeBotMesh(color):null,ai:{think:0,seen:0,str:1,strT:0,repath:0,path:null,err:.04,aimH:1.2,stuckT:0,lastP:new V3()}}}
 const player=makeEnt('You',false,0xffffff);ents=[player];
 const ab={dash:0,heal:0,overdrive:0,shockwave:0,odT:0,dashT:0};
-const superAllowed=()=>{const m=settings.superMode||'admin';if(!net.on)return m!=='off';return m==='all'||(m==='admin'&&state.isAdmin)||(m==='list'&&(settings.superList||[]).includes(player.name))};
+const superAllowed=()=>!!state.superUnlocked;
 const powers=()=>superAllowed()&&ME.on;
 const isMe=e=>e===player&&powers();
 const maxHp=e=>isMe(e)?ME.maxHp:settings.maxHp;
@@ -858,7 +858,7 @@ $('#s_q').addEventListener('change',()=>{prefs.quality=$('#s_q').value;applyQual
 /* ================= ADMIN ================= */
 let adminTab='match';const adminLog=[];
 function log(m){const d=new Date();adminLog.unshift(d.toTimeString().slice(0,8)+'  '+m);if(adminLog.length>80)adminLog.pop()}
-const TABS=[['match','Match'],['loadouts','Loadouts'],['weapons','Weapons'],['loot','Loot & pickups'],['players','Players'],['super','Superpowers'],['presets','Presets'],['log','Log & security']];
+const TABS=[['match','Match'],['loadouts','Loadouts'],['weapons','Weapons'],['loot','Loot & pickups'],['players','Players'],['presets','Presets'],['log','Log & security']];
 function renderAdmin(){const B_=$('#adminBody');
  if(net.on&&!state.isAdmin){B_.innerHTML='<p>Only the room admin can use this panel. The admin is the player who created the room.</p>';return}
  if(!state.isAdmin){B_.innerHTML=`<form id="a_login" style="max-width:380px"><p>Enter the admin password to control your powers, loadouts, weapons, loot and players.</p><label>Password <input type="password" id="a_pw" autocomplete="off"></label><div class="err" id="a_err"></div><div class="row"><button class="pri">Unlock</button></div><p class="mut">Default password is <b>admin</b>. Change it under Log &amp; security. It is kept in this browser only.</p></form>`;
@@ -922,8 +922,12 @@ function refreshPTable(){const t=$('#a_ptable');if(!t)return;const rows=t.queryS
 setInterval(()=>{if(state.isAdmin&&adminTab==='players'&&$('#admin').classList.contains('on'))refreshPTable()},1000);
 function adminMsg(m){for(const el of[$('#a_status'),$('#s_status')]){if(el)el.textContent=m}clearTimeout(adminMsg.h);adminMsg.h=setTimeout(()=>{for(const el of[$('#a_status'),$('#s_status')])if(el)el.textContent=''},4000)}
 function renderSuper(){const B_=$('#superBody');
- if(!superAllowed()){B_.innerHTML=`<p>${(settings.superMode||'admin')==='off'?'Superpower mode is switched off for this game.':'The admin hasn\u2019t given you superpowers in this room.'}</p><p class="mut">${net.on&&!state.isAdmin?'Ask the room admin to allow you in Admin panel → Superpowers.':'Turn it on in Admin panel → Superpowers.'}</p><div class="row"><button data-go="admin">Admin panel</button></div>`;return}
- B_.innerHTML=TAB_HTML.me()}
+ if(!superAllowed()){B_.innerHTML=`<form id="sp_login" style="max-width:380px"><p>Superpower mode is password protected.</p><label>Password <input type="password" id="sp_pw" autocomplete="off"></label><div class="err" id="sp_err" role="status"></div><div class="row"><button class="pri">Unlock superpowers</button></div><p class="mut">Unlocking lasts until you close or reload the page.</p></form>`;
+  $('#sp_login').onsubmit=e=>{e.preventDefault();const p=$('#sp_pw').value;if(!p)return;
+   const done=ok=>{if(ok){state.superUnlocked=true;net.superPass=p;log('Superpowers unlocked');renderSuper();adminMsg('Superpowers unlocked · switch on Use superpowers')}else{T('#sp_err','Wrong password');$('#sp_pw').select()}};
+   if(net.sock&&net.sock.connected){T('#sp_err','Checking…');net.sock.emit('superAuth',{pass:p},r=>{if(r&&r.ok)done(true);else T('#sp_err',(r&&r.err)||'Wrong password')})}else done(CY.hash(p)===CY.SUPER_HASH)};
+  setTimeout(()=>$('#sp_pw')&&$('#sp_pw').focus(),30);return}
+ B_.innerHTML=TAB_HTML.me()+'<div class="row"><button data-act="superLock">Lock superpowers</button></div>'}
 $('#superBody').addEventListener('input',e=>{const t=e.target;if(t.type==='range'&&t.dataset.suf){const v=$('#'+t.id+'_v');if(v)v.textContent=(+t.value).toFixed(2)+t.dataset.suf}});
 $('#superBody').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=(net.on&&NET_ACT[b.dataset.act])||ACT[b.dataset.act];if(f)f(b.dataset)});
 $('#superBody').addEventListener('change',e=>{const t=e.target,id=t.id;
@@ -951,6 +955,7 @@ const ACT={
  meFill(){if(!powers()){adminMsg('Turn on Use superpowers first.');return}if(player.alive){player.hp=maxHp(player);adminMsg('Health filled')}else adminMsg(state.playing?'You are dead · respawn first':'Start a match first')},
  meRespawn(){if(!powers()){adminMsg('Turn on Use superpowers first.');return}if(!state.playing){adminMsg('Start a match first, then you can respawn.');return}spawn(player);log('Admin respawned');adminMsg('You respawned')},
  meReset(){Object.assign(ME,clone(ME_DEFAULT));ME.on=true;saveMe();log('Superpowers reset');renderSuper()},
+ superLock(){state.superUnlocked=false;net.superPass='';if(net.sock&&net.sock.connected)net.sock.emit('superLock');log('Superpowers locked');renderSuper()},
  applyMatch(){settings.scoreLimit=clamp(+$('#a_score').value||30,1,200);settings.timeMin=clamp(+$('#a_time').value||10,1,60);settings.maxHp=clamp(+$('#a_hp').value||100,10,500);if(!net.on){settings.bots=clamp(+$('#a_bots').value|0,0,11);settings.diff=$('#a_diff').value}
   settings.regen=$('#a_regen').checked;settings.headOnly=$('#a_head').checked;settings.infAmmo=$('#a_inf').checked;applyLive();syncSettings();log(`Match settings: first to ${settings.scoreLimit}, ${settings.timeMin} min, ${settings.maxHp} HP, ${settings.bots} ${settings.diff} bots${settings.headOnly?', headshots only':''}${settings.infAmmo?', infinite ammo':''}`);toast('Settings applied');renderAdmin()},
  restart(){log('Match restarted');startMatch();lock()},
@@ -1011,7 +1016,7 @@ async function netGoInner(kind){
  try{if(!net.sock||!net.sock.connected||net.url!==url){if(net.sock)net.sock.close();await loadIO();net.sock=await connectTo(url);net.url=url;bindNet(net.sock)}}
  catch(e){T('#on_err',e.message);return}
  const pass=kind==='create'?$('#on_newpass').value.trim():$('#on_pass').value.trim();
- const payload={name:name||'Player',mode:$('#on_mode').value,code,pass,loadout:prefs.slots[prefs.slot],me:ME};
+ const payload={name:name||'Player',mode:$('#on_mode').value,code,pass,superPass:net.superPass||'',loadout:prefs.slots[prefs.slot],me:ME};
  await new Promise(done=>net.sock.emit(kind,payload,res=>{done();if(!res||!res.ok){T('#on_err',(res&&res.err)||'Something went wrong. Try again.');if(res&&res.needPass)$('#on_pass').focus();return}net.pass=pass;
   T('#on_err','');if(!net.on){net.saved={s:clone(settings),a:clone(assigned)}}
   net.on=true;net.id=res.id;net.code=res.code;net.name=res.name;player.name=res.name;state.isAdmin=false;
@@ -1115,7 +1120,7 @@ function renderOnline(){const L=net.lobby;$('#on_join').hidden=net.on;$('#on_lob
  $('#on_lobby').innerHTML=`<div class="lb"><div>
   <div class="mut">Room code · send it to your opponent</div><div class="bigcode">${esc(L.code)}</div><div class="row" style="margin-top:6px"><button class="sm" data-net="copy">Copy code</button></div>
   <p class="mut">${L.mode==='1v1'?'1v1 duel':'Free-for-all'} · ${L.players.length} of ${L.max} players · first to ${S_.scoreLimit} kills · ${S_.timeMin} min${L.hasPass?' · 🔒 password protected':''}${L.started?' · <b style="color:var(--o2)">match in progress</b>':''}</p>
-  <p class="mut">Superpowers: ${{off:'off',admin:'admin only',all:'everyone',list:'chosen players'}[S_.superMode||'admin']}${superAllowed()?' · <a href="#" data-go="super" style="color:var(--o2)">set up yours ⚡</a>':''}</p>
+  <p class="mut">Superpower mode is password protected · <a href="#" data-go="super" style="color:var(--o2)">${superAllowed()?'set up yours ⚡':'unlock ⚡'}</a></p>
   <table><thead><tr><th>Player</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead><tbody>${L.players.map(p=>`<tr><td>${esc(p.name)}${p.id===L.admin?'<span class="badge">admin</span>':''}${p.id===net.id?' <span class="mut">(you)</span>':''}</td><td class="n">${p.kills}</td><td class="n">${p.deaths}</td></tr>`).join('')}</tbody></table>
   ${adm?`<div class="grid" style="margin-top:12px"><label>Kills to win <input type="number" id="lb_score" min="1" max="200" value="${S_.scoreLimit}"></label><label>Time limit (min) <input type="number" id="lb_time" min="1" max="60" value="${S_.timeMin}"></label></div>
    ${roomCard('lb')}
@@ -1129,7 +1134,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-net]');if(
  else if(k==='leave'){netLeave();show('online')}
  else if(k==='start')net.admin(net.lobby&&net.lobby.started?'restart':'start');
  else if(k==='copy'){try{navigator.clipboard.writeText(net.code).then(()=>toast('Room code copied'),()=>{})}catch(err){}}
- else if(k==='rejoin'){if(!state.playing)net.emit('join',{code:net.code,name:net.name,pass:net.pass,loadout:prefs.slots[prefs.slot],me:ME},()=>{})}
+ else if(k==='rejoin'){if(!state.playing)net.emit('join',{code:net.code,name:net.name,pass:net.pass,superPass:net.superPass||'',loadout:prefs.slots[prefs.slot],me:ME},()=>{})}
  else if(k==='room'){const p=b.dataset.p;net.admin('room',{mode:$('#'+p+'_mode').value,pass:$('#'+p+'_pass').value});toast('Room settings saved');adminMsg('Room settings saved')}
  else if(k==='say'){const i=$('#lb_msg'),t=i.value.trim();if(t){net.emit('chat',{t});i.value=''}}});
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='lb_msg'&&e.key==='Enter'){const t=e.target.value.trim();if(t){net.emit('chat',{t});e.target.value=''}}

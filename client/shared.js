@@ -99,6 +99,11 @@
   }
   function rollRarity(o) { const tot = o.common + o.rare + o.epic + o.legendary || 1; let r = Math.random() * tot; for (const k of ['common', 'rare', 'epic', 'legendary']) { r -= o[k]; if (r <= 0) return k; } return 'common'; }
 
-  const CY = { WEAPONS, WIDS, PRIMS, RAR, COLORS, DEFAULTS, ME_DEFAULT, SPOTS, MAP, STEP_H, mapBoxes, navGrid, rayBox, rayWorld, rayEnt, norm, dist3, fwd, clamp, pick, angDiff, inBox, nadeStep, rollRarity, VERSION: 1 };
+  // Superpower mode password. Only a fingerprint is stored here, never the password itself.
+  // (Online, the server can use its own password instead: set SUPER_PASSWORD on Railway.)
+  function hash(str) { let h = 0x811c9dc5; for (const c of unescape(encodeURIComponent('cy-super:' + str))) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
+  const SUPER_HASH = '1cac6658';
+
+  const CY = { hash, SUPER_HASH, WEAPONS, WIDS, PRIMS, RAR, COLORS, DEFAULTS, ME_DEFAULT, SPOTS, MAP, STEP_H, mapBoxes, navGrid, rayBox, rayWorld, rayEnt, norm, dist3, fwd, clamp, pick, angDiff, inBox, nadeStep, rollRarity, VERSION: 1 };
   if (typeof module !== 'undefined' && module.exports) module.exports = CY; else root.CY = CY;
 })(typeof self !== 'undefined' ? self : this);
