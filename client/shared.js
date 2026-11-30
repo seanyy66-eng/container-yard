@@ -22,41 +22,82 @@
     odds: { common: 55, rare: 28, epic: 13, legendary: 4 }, pickupsOn: true,
     allowed: { ar: true, smg: true, shotgun: true, sniper: true, lmg: true, pistol: true, rail: true }, lock: false, spots: ['sniper', 'shotgun', 'lmg', 'smg', 'ar'],
     // who may use Superpower mode: 'off' | 'admin' | 'all' | 'list' (names in superList)
-    superMode: 'admin', superList: [] };
+    superMode: 'admin', superList: [], map: 'yard' };
   const ME_DEFAULT = { on: false, maxHp: 250, regen: 40, regenDelay: 3, armor: 50, god: false, speed: 1.15, jump: 1.2, doubleJump: true, dmg: 1.25, rof: 1, infAmmo: false, noRecoil: false, radar: true, xray: false,
     ab: { dash: { on: true, cd: 4 }, heal: { on: true, cd: 20 }, overdrive: { on: true, cd: 30, dur: 6 }, shockwave: { on: true, cd: 15, dmg: 90 } } };
-  const SPOTS = [
-    { name: 'North container roof', x: 1, y: 2.6, z: 13 }, { name: 'West corner', x: -17, y: 0, z: -9 }, { name: 'Under the crane', x: 0, y: 0, z: 0 },
-    { name: 'East lane', x: 17.5, y: 0, z: 10 }, { name: 'South-west yard', x: -10, y: 0, z: -11 }];
+  // ---- maps ----
+  // Every map is built from boxes so the game and the server share one collision model.
+  // containers: [x, z, horizontal(1)/vertical(0), levels, colour, baseY]
+  // stairs: [x, z, dir, axis]  three steps up to 2.6 m (a container roof); the first step is the tallest
+  // crates: [x, y, z]   barrels: [x, z, colour]   blocks: [cx, cy, cz, sx, sy, sz, look]
+  // spots: the 5 weapon pickup spots   crane: legs that you can collide with
+  const MAPS = {
+    yard: { name: 'Shipment Yard', desc: 'The original. Tight container yard at dusk, close-quarters chaos.', half: 20, theme: 'dusk', fence: true, scenery: true,
+      containers: [[-13, -14, 1, 2, 'red'], [-3, -15.5, 1, 1, 'blue'], [9, -13, 0, 1, 'green'], [15, -5, 0, 2, 'orange'], [-15, -3, 0, 1, 'teal'], [-7, -7, 1, 1, 'orange'], [6, -6, 1, 1, 'red'],
+        [-8, 5, 0, 1, 'blue'], [8, 5, 0, 1, 'yellow'], [-13, 13, 1, 1, 'green'], [1, 13, 1, 1, 'white'], [13, 13, 1, 2, 'blue'], [15, 4, 0, 1, 'grey'], [-1, 7, 1, 1, 'teal']],
+      stairs: [[-3.5, 13, -1], [.5, -15.5, 1]],
+      crates: [[-3, .6, -3], [4, .6, 2], [-11, .6, 0], [11, .6, -1], [0, .6, -12], [-10, .6, 9], [10, .6, 9], [5, .6, 9.6], [-17.5, .6, 7], [17.5, .6, -12], [-4, .6, 2.6], [12, .6, -9], [-4, 1.8, 2.6]],
+      barrels: [[3, -1.8, 0xb23a2a], [-2, -10, 0x2d5f9a], [16.8, -9.6, 0xb23a2a], [-17, -11.5, 0x3f7a3a], [-6, 10.5, 0xc9a227], [-5.2, 10.9, 0x2d5f9a]],
+      crane: [{ x: 0, z: -1, span: 6.6, h: 10 }],
+      pallets: [[12, -3], [-12, 3.5], [3, 17.5]], cones: [[-18.6, -2], [-18.6, -1], [18.6, 1], [2, -18.6]], lanes: [[-10, 0, .25, 30], [10, 0, .25, 30], [0, -17.5, 30, .25], [0, 17.5, 30, .25]],
+      spots: [{ name: 'North container roof', x: 1, y: 2.6, z: 13 }, { name: 'West corner', x: -17, y: 0, z: -9 }, { name: 'Under the crane', x: 0, y: 0, z: 0 }, { name: 'East lane', x: 17.5, y: 0, z: 10 }, { name: 'South-west yard', x: -10, y: 0, z: -11 }] },
 
-  // ---- map: everything you can collide with ----
-  const MAP = {
-    walls: [[0, 4, -20.5, 42, 8, 1], [0, 4, 20.5, 42, 8, 1], [-20.5, 4, 0, 1, 8, 42], [20.5, 4, 0, 1, 8, 42]],
-    // x, z, horizontal(1)/vertical(0), levels, colour
-    containers: [[-13, -14, 1, 2, 'red'], [-3, -15.5, 1, 1, 'blue'], [9, -13, 0, 1, 'green'], [15, -5, 0, 2, 'orange'], [-15, -3, 0, 1, 'teal'], [-7, -7, 1, 1, 'orange'], [6, -6, 1, 1, 'red'],
-      [-8, 5, 0, 1, 'blue'], [8, 5, 0, 1, 'yellow'], [-13, 13, 1, 1, 'green'], [1, 13, 1, 1, 'white'], [13, 13, 1, 2, 'blue'], [15, 4, 0, 1, 'grey'], [-1, 7, 1, 1, 'teal']],
-    stairs: [[-3.5, 13, -1], [.5, -15.5, 1]],
-    crates: [[-3, .6, -3], [4, .6, 2], [-11, .6, 0], [11, .6, -1], [0, .6, -12], [-10, .6, 9], [10, .6, 9], [5, .6, 9.6], [-17.5, .6, 7], [17.5, .6, -12], [-4, .6, 2.6], [12, .6, -9], [-4, 1.8, 2.6]],
-    barrels: [[3, -1.8, 0xb23a2a], [-2, -10, 0x2d5f9a], [16.8, -9.6, 0xb23a2a], [-17, -11.5, 0x3f7a3a], [-6, 10.5, 0xc9a227], [-5.2, 10.9, 0x2d5f9a]],
-    pillars: [[-6.6, 5, -1, .9, 10, .9], [6.6, 5, -1, .9, 10, .9]],
-    poles: [[-19, -19], [19, -19], [-19, 19], [19, 19]]
+    dock: { name: 'Dockside', desc: 'Bigger daytime port with a cargo ship to climb onto. Long lanes for snipers.', half: 28, theme: 'day', fence: true, scenery: true, water: 'north',
+      containers: [[-20, 6, 0, 2, 'orange'], [-12, 4, 1, 1, 'grey'], [-4, 8, 1, 2, 'red'], [6, 5, 0, 1, 'teal'], [14, 8, 1, 1, 'yellow'], [22, 2, 0, 2, 'blue'],
+        [-22, -8, 1, 1, 'green'], [-10, -6, 0, 1, 'brown'], [0, -2, 1, 1, 'white'], [10, -8, 0, 2, 'red'], [20, -12, 1, 1, 'orange'],
+        [-16, -18, 1, 2, 'blue'], [-4, -16, 0, 1, 'grey'], [8, -20, 1, 1, 'teal'], [18, -22, 0, 1, 'yellow'],
+        [-14, 21, 1, 1, 'red', 2.6], [-4, 21, 1, 2, 'blue', 2.6], [6, 21, 1, 1, 'green', 2.6]],
+      blocks: [[0, 1.3, 21, 46, 2.6, 8, 'hull'], [19, 5.1, 21, 6, 5, 7, 'bridge']],
+      stairs: [[-19, 16.5, -1, 'z'], [11, 16.5, -1, 'z'], [-8.5, 4, 1]],
+      crates: [[-6, .6, 2], [2, .6, 10], [14, .6, 0], [-16, .6, -2], [4, .6, -12], [-24, .6, -24], [24, .6, -4], [-2, .6, -24], [12, .6, 12], [-26, .6, 12], [-26, 1.8, 12], [2, 3.2, 18.5]],
+      barrels: [[-8, -12, 0xb23a2a], [16, -2, 0x2d5f9a], [-25, -14, 0x3f7a3a], [25, 12, 0xc9a227]],
+      crane: [{ x: 0, z: 13, span: 9, h: 14, boom: true }],
+      pallets: [[-18, -12], [18, 14], [-2, 14]], cones: [[-27, 0], [-27, 1], [27, -2], [0, -27]], lanes: [[-14, -2, .25, 44], [14, -2, .25, 44], [0, -26, 50, .25]],
+      spots: [{ name: 'Ship deck', x: 0, y: 2.6, z: 18.5 }, { name: 'West quay', x: -24, y: 0, z: 0 }, { name: 'Under the crane', x: 0, y: 0, z: 4 }, { name: 'South-east corner', x: 24, y: 0, z: -20 }, { name: 'Container rows', x: -12, y: 0, z: -12 }] },
+
+    warehouse: { name: 'Warehouse', desc: 'Indoor, at night. Tall shelving aisles, an office and a mezzanine to fight over.', half: 18, theme: 'night', walls: true, roof: 8,
+      containers: [[3, 10, 1, 1, 'grey'], [-6, 12, 0, 1, 'red'], [4, -12, 1, 1, 'blue']],
+      blocks: [[-11, 2.25, -12, 12, 4.5, 1.6, 'rack'], [-11, 2.25, -6, 12, 4.5, 1.6, 'rack'], [-11, 2.25, 0, 12, 4.5, 1.6, 'rack'],
+        [-13, 1.5, 13, 6, 3, 6, 'office'], [14, 2.4, -6, 6, .4, 20, 'mezz'], [11.3, 1.1, -15.7, .3, 2.2, .3, 'post'], [16.7, 1.1, -15.7, .3, 2.2, .3, 'post'], [11.3, 1.1, 3.7, .3, 2.2, .3, 'post'], [16.7, 1.1, 3.7, .3, 2.2, .3, 'post'], [11.3, 1.1, -6, .3, 2.2, .3, 'post']],
+      stairs: [[10.5, 0, -1]],
+      crates: [[0, .6, 0], [1.2, .6, 0], [0, 1.8, 0], [6, .6, 4], [-2, .6, -8], [7, .6, -4], [7, 1.8, -4], [-3, .6, 14], [10, .6, 14], [-15, .6, 6], [-2, .6, 6]],
+      barrels: [[2, -4, 0x2d5f9a], [-6, 6, 0xb23a2a], [16, 10, 0xc9a227]],
+      lamps: [[-11, 7.4, -9], [-11, 7.4, 3], [3, 7.4, -6], [3, 7.4, 7], [14, 7.4, -6], [-9, 7.4, 13]],
+      pallets: [[4, 15], [-4, -15]], cones: [[17, 16], [17, 15]], lanes: [[-4, 0, .2, 34], [8, 0, .2, 34]],
+      spots: [{ name: 'Mezzanine', x: 14, y: 2.6, z: -12 }, { name: 'Shelving aisle', x: -11, y: 0, z: -9 }, { name: 'Middle crates', x: 0, y: 0, z: 4 }, { name: 'Loading bay', x: 16, y: 0, z: 14 }, { name: 'South wall', x: -2, y: 0, z: -15 }] },
+
+    pit: { name: 'Crate Pit', desc: 'Tiny neon arena with a centre tower. Non-stop fighting, perfect for 1v1s.', half: 13, theme: 'neon', fence: true, scenery: true,
+      containers: [[-8, 9, 1, 1, 'red'], [8, -9, 1, 1, 'blue'], [10, 5, 0, 1, 'green'], [-10, -4, 0, 1, 'yellow']],
+      blocks: [[0, 1.3, 0, 4, 2.6, 4, 'tower']],
+      stairs: [[2.5, 0, 1], [-2.5, 0, -1]],
+      crates: [[-6, .6, -6], [-6, .6, -4.8], [-4.8, .6, -6], [-6, 1.8, -6], [6, .6, 6], [6, .6, 4.8], [4.8, .6, 6], [6, 1.8, 6], [-6, .6, 5], [6, .6, -5], [0, .6, -8], [0, .6, 8], [-3, .6, -10.5], [3, .6, 10.5], [-11, .6, 2], [11, .6, -1.5]],
+      barrels: [[-2, -5, 0xe84393], [2, 5, 0x00b894], [-3, 7, 0x6c5ce7]],
+      lightColors: [0xff3cac, 0x2bd2ff, 0xff3cac, 0x2bd2ff],
+      cones: [[-12, -12.2], [12, 12.2]], lanes: [[0, -12, 24, .2], [0, 12, 24, .2]],
+      spots: [{ name: 'Tower top', x: 0, y: 2.6, z: 0 }, { name: 'West wall', x: -11.5, y: 0, z: 5.5 }, { name: 'East wall', x: 11.5, y: 0, z: -5.5 }, { name: 'North wall', x: 5.5, y: 0, z: 11.5 }, { name: 'South wall', x: -5.5, y: 0, z: -11.5 }] }
   };
+  const MAP_IDS = Object.keys(MAPS);
+  const mapDef = id => MAPS[id] || MAPS.yard;
+  const SPOTS = MAPS.yard.spots;
   const STEP_H = [1.95, 1.3, .65];
+  const poles = M => M.poles || (M.walls ? [] : [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, c]) => [a * (M.half - 1), c * (M.half - 1)]));
   function box(cx, cy, cz, sx, sy, sz) { return { min: { x: cx - sx / 2, y: cy - sy / 2, z: cz - sz / 2 }, max: { x: cx + sx / 2, y: cy + sy / 2, z: cz + sz / 2 } }; }
-  function mapBoxes() {
-    const b = [];
-    MAP.walls.forEach(w => b.push(box(...w)));
-    MAP.containers.forEach(([x, z, h, l]) => { for (let i = 0; i < l; i++) b.push(box(x, 1.3 + i * 2.6, z, h ? 6 : 2.4, 2.6, h ? 2.4 : 6)); });
-    MAP.stairs.forEach(([x0, z, dir]) => STEP_H.forEach((hh, i) => b.push(box(x0 + dir * i, hh / 2, z, 1, hh, 1.4))));
-    MAP.crates.forEach(([x, y, z]) => b.push(box(x, y, z, 1.2, 1.2, 1.2)));
-    MAP.barrels.forEach(([x, z]) => b.push(box(x, .55, z, .84, 1.1, .84)));
-    MAP.pillars.forEach(p => b.push(box(...p)));
-    MAP.poles.forEach(([x, z]) => b.push(box(x, 4, z, .25, 8, .25)));
+  function mapBoxes(id) {
+    const M = mapDef(id), h = M.half, L = 2 * h + 2, b = [];
+    b.push(box(0, 4, -(h + .5), L, 8, 1), box(0, 4, h + .5, L, 8, 1), box(-(h + .5), 4, 0, 1, 8, L), box(h + .5, 4, 0, 1, 8, L));
+    if (M.roof) b.push(box(0, M.roof + .5, 0, L, 1, L));
+    (M.containers || []).forEach(([x, z, hz, l, c, y0 = 0]) => { for (let i = 0; i < l; i++) b.push(box(x, y0 + 1.3 + i * 2.6, z, hz ? 6 : 2.4, 2.6, hz ? 2.4 : 6)); });
+    (M.stairs || []).forEach(([x0, z0, dir, ax]) => STEP_H.forEach((hh, i) => b.push(ax === 'z' ? box(x0, hh / 2, z0 + dir * i, 1.4, hh, 1) : box(x0 + dir * i, hh / 2, z0, 1, hh, 1.4))));
+    (M.crates || []).forEach(([x, y, z]) => b.push(box(x, y, z, 1.2, 1.2, 1.2)));
+    (M.barrels || []).forEach(([x, z]) => b.push(box(x, .55, z, .84, 1.1, .84)));
+    (M.blocks || []).forEach(k => b.push(box(k[0], k[1], k[2], k[3], k[4], k[5])));
+    (M.crane || []).forEach(c => { b.push(box(c.x - c.span, c.h / 2, c.z, .9, c.h, .9), box(c.x + c.span, c.h / 2, c.z, .9, c.h, .9)); });
+    poles(M).forEach(([x, z]) => b.push(box(x, 4, z, .25, 8, .25)));
     return b;
   }
   // walkable ground cells, used for spawns, loot and bot paths
-  function navGrid(boxes) {
-    const N = 40, OFF = 19.5, free = new Uint8Array(N * N), cells = [];
+  function navGrid(boxes, half) {
+    half = half || 20; const N = 2 * half, OFF = half - .5, free = new Uint8Array(N * N), cells = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = i - OFF, z = j - OFF; let ok = true;
       for (const b of boxes) { if (b.min.y > 1.5) continue; if (x > b.min.x - .55 && x < b.max.x + .55 && z > b.min.z - .55 && z < b.max.z + .55) { ok = false; break; } }
@@ -104,6 +145,6 @@
   function hash(str) { let h = 0x811c9dc5; for (const c of unescape(encodeURIComponent('cy-super:' + str))) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
   const SUPER_HASH = '1cac6658';
 
-  const CY = { hash, SUPER_HASH, WEAPONS, WIDS, PRIMS, RAR, COLORS, DEFAULTS, ME_DEFAULT, SPOTS, MAP, STEP_H, mapBoxes, navGrid, rayBox, rayWorld, rayEnt, norm, dist3, fwd, clamp, pick, angDiff, inBox, nadeStep, rollRarity, VERSION: 1 };
+  const CY = { hash, SUPER_HASH, WEAPONS, WIDS, PRIMS, RAR, COLORS, DEFAULTS, ME_DEFAULT, SPOTS, MAPS, MAP_IDS, mapDef, poles, STEP_H, mapBoxes, navGrid, rayBox, rayWorld, rayEnt, norm, dist3, fwd, clamp, pick, angDiff, inBox, nadeStep, rollRarity, VERSION: 1 };
   if (typeof module !== 'undefined' && module.exports) module.exports = CY; else root.CY = CY;
 })(typeof self !== 'undefined' ? self : this);

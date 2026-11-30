@@ -10,7 +10,9 @@ const CY = require('../client/shared.js');
 const PORT = process.env.PORT || 3000;
 const ORIGINS = process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',').map(s => s.trim()).filter(Boolean) : '*';
 const TICK = 50; // ms, 20 updates per second
-const BOXES = CY.mapBoxes(), NAV = CY.navGrid(BOXES);
+// collision boxes, walkable cells and pickup spots for each map (built once, shared by all rooms on that map)
+const MAPC = {};
+const mapc = id => { id = CY.MAPS[id] ? id : 'yard'; if (!MAPC[id]) { const M = CY.mapDef(id), boxes = CY.mapBoxes(id); MAPC[id] = { id, half: M.half, boxes, nav: CY.navGrid(boxes, M.half), spots: M.spots }; } return MAPC[id]; };
 const { WEAPONS, clamp } = CY;
 const now = () => Date.now();
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -44,6 +46,7 @@ function sanitizeSettings(s, prev) {
   if (!CY.WIDS.some(k => out.allowed[k] && k !== 'rail')) out.allowed.pistol = true;
   out.superMode = ['off', 'admin', 'all', 'list'].includes(s.superMode) ? s.superMode : (D.superMode || 'admin');
   out.superList = Array.isArray(s.superList) ? s.superList.slice(0, 16).map(n => String(n).slice(0, 16)) : (D.superList || []);
+  out.map = CY.MAPS[s.map] ? s.map : (D.map || 'yard');
   if (Array.isArray(s.spots)) out.spots = CY.SPOTS.map((_, i) => okWep(s.spots[i], true) && s.spots[i] !== 'rail' ? s.spots[i] : D.spots[i]);
   return out;
 }
@@ -69,7 +72,7 @@ function newRoom(mode, pass) {
   const duel = mode === '1v1';
   return { code: newCode(), mode: duel ? '1v1' : 'ffa', max: duel ? 2 : 8, pass: cleanPass(pass), admin: null, players: new Map(), started: false, startAt: 0, endsAt: 0,
     settings: { ...clone(CY.DEFAULTS), scoreLimit: duel ? 10 : 30, timeMin: duel ? 5 : 10 }, assigned: {},
-    loots: [], lootSeq: 1, lootT: 0, pickups: CY.SPOTS.map((_, i) => ({ i, active: true, t: 0 })), items: [], itemSeq: 1, nades: [], nadeSeq: 1, colorSeq: 0 };
+    mc: mapc('yard'), loots: [], lootSeq: 1, lootT: 0, pickups: CY.SPOTS.map((_, i) => ({ i, active: true, t: 0 })), items: [], itemSeq: 1, nades: [], nadeSeq: 1, colorSeq: 0 };
 }
 function uniqueName(R, n) { let name = n, i = 2; const taken = new Set([...R.players.values()].map(p => p.name.toLowerCase())); while (taken.has(name.toLowerCase())) name = n.slice(0, 13) + ' ' + i++; return name; }
 function addPlayer(R, sock, m) {
@@ -91,7 +94,7 @@ const powers = (R, P) => superOk(R, P) && P.me && P.me.on;
 const maxHp = (R, P) => powers(R, P) ? P.me.maxHp : R.settings.maxHp;
 const infAmmo = (R, P) => R.settings.infAmmo || (powers(R, P) && P.me.infAmmo);
 function lobby(R) {
-  io.to(R.code).emit('lobby', { code: R.code, mode: R.mode, max: R.max, admin: R.admin, started: R.started, hasPass: !!R.pass, settings: R.settings, assigned: R.assigned, players: [...R.players.values()].map(pub) });
+  io.to(R.code).emit('lobby', { code: R.code, map: R.mc.id, mode: R.mode, max: R.max, admin: R.admin, started: R.started, hasPass: !!R.pass, settings: R.settings, assigned: R.assigned, players: [...R.players.values()].map(pub) });
   const A = R.players.get(R.admin); if (A) A.sock.emit('roomPass', { pass: R.pass });
 }
 function leave(sock) {
@@ -107,12 +110,12 @@ function leave(sock) {
 
 /* ---------- match ---------- */
 function syncPayload(R) {
-  return { settings: R.settings, assigned: R.assigned, endsAt: R.endsAt, now: now(), players: [...R.players.values()].map(pub),
+  return { map: R.mc.id, settings: R.settings, assigned: R.assigned, endsAt: R.endsAt, now: now(), players: [...R.players.values()].map(pub),
     loots: R.loots.map(l => ({ id: l.id, rar: l.rar, p: arr(l.p) })), items: R.items.map(i => ({ id: i.id, p: arr(i.p) })), pickups: R.pickups.map(p => p.active ? 1 : 0),
     alive: [...R.players.values()].filter(p => p.alive).map(p => ({ id: p.id, p: arr(p.pos), yaw: p.yaw, hp: p.hp, ar: p.armor, weps: p.weps.map(w => ({ id: w.id, up: w.up })), gr: p.grenades })) };
 }
 function startMatch(R) {
-  R.started = true; R.startAt = now(); R.endsAt = R.startAt + R.settings.timeMin * 60000; R.loots = []; R.items = []; R.nades = []; R.lootT = now() + R.settings.lootEvery * 1000;
+  R.mc = mapc(R.settings.map); R.started = true; R.startAt = now(); R.endsAt = R.startAt + R.settings.timeMin * 60000; R.loots = []; R.items = []; R.nades = []; R.lootT = now() + R.settings.lootEvery * 1000;
   R.pickups.forEach(p => { p.active = true; p.t = 0; });
   for (const P of R.players.values()) { P.kills = P.deaths = P.streak = 0; P.alive = false; P.ab = {}; P.odUntil = 0; }
   io.to(R.code).emit('start', syncPayload(R));
@@ -141,7 +144,7 @@ function equipLo(R, P, lo) {
 }
 function spawn(R, P) {
   let best = null, bs = -1;
-  for (let k = 0; k < 30; k++) { const c = CY.pick(NAV.cells); let m = 99; for (const o of R.players.values()) if (o !== P && o.alive) m = Math.min(m, Math.hypot(o.pos.x - c.x, o.pos.z - c.z)); if (m > bs) { bs = m; best = c; } }
+  for (let k = 0; k < 30; k++) { const c = CY.pick(R.mc.nav.cells); let m = 99; for (const o of R.players.values()) if (o !== P && o.alive) m = Math.min(m, Math.hypot(o.pos.x - c.x, o.pos.z - c.z)); if (m > bs) { bs = m; best = c; } }
   P.pos = { x: best.x, y: 0, z: best.z }; P.yaw = Math.atan2(best.x, best.z); P.hp = maxHp(R, P); P.alive = true; P.protectUntil = now() + 2000; P.hist = []; P.budget = 5; P.lastSt = now();
   equipLo(R, P, resolveLoadout(R, P));
   io.to(R.code).emit('spawn', { id: P.id, p: arr(P.pos), yaw: P.yaw, hp: P.hp, ar: P.armor, weps: P.weps.map(w => ({ id: w.id, up: w.up })), gr: P.grenades });
@@ -173,7 +176,7 @@ function explode(R, c0, owner, wid, rad, dmg, push) {
   for (const T of [...R.players.values()]) {
     if (!T.alive || (wid === 'shock' && T === owner)) continue;
     const ch = { x: T.pos.x, y: T.pos.y + 1, z: T.pos.z }, v = { x: ch.x - c.x, y: ch.y - c.y, z: ch.z - c.z }, d = Math.hypot(v.x, v.y, v.z);
-    if (d > rad) continue; const n = CY.norm(v); if (CY.rayWorld(BOXES, c, n) < d - .2) continue;
+    if (d > rad) continue; const n = CY.norm(v); if (CY.rayWorld(R.mc.boxes, c, n) < d - .2) continue;
     damage(R, T, dmg * (1 - d / rad * .7), owner, wid, false);
     if (push && T.alive) { T.pushUntil = now() + 1500; T.budget += push; T.sock.emit('push', { v: [r2(n.x * push), 6, r2(n.z * push)] }); }
   }
@@ -186,7 +189,7 @@ function posAt(P, t) {
   return { x: h[0].x, y: h[0].y, z: h[0].z, c: h[0].c };
 }
 function spawnLoot(R, rar, p) {
-  rar = rar || CY.rollRarity(R.settings.odds); p = p || CY.pick(NAV.cells);
+  rar = rar || CY.rollRarity(R.settings.odds); p = p || CY.pick(R.mc.nav.cells);
   const L = { id: R.lootSeq++, rar, p: { x: p.x, y: p.y || 0, z: p.z } }; R.loots.push(L);
   if (R.loots.length > 6) { const o = R.loots.shift(); io.to(R.code).emit('lootDel', { id: o.id }); }
   io.to(R.code).emit('lootAdd', { id: L.id, rar, p: arr(L.p) });
@@ -220,7 +223,7 @@ setInterval(() => {
     let pk = false; for (const p of R.pickups) if (!p.active && t >= p.t) { p.active = true; pk = true; } if (pk) emitPickups(R);
     if (R.settings.lootOn && t >= R.lootT) { R.lootT = t + R.settings.lootEvery * 1000; spawnLoot(R); }
     for (let i = R.nades.length - 1; i >= 0; i--) {
-      const n = R.nades[i]; CY.nadeStep(BOXES, n, dt); n.t -= dt;
+      const n = R.nades[i]; CY.nadeStep(R.mc.boxes, n, dt); n.t -= dt;
       if (n.t <= 0) { R.nades.splice(i, 1); io.to(R.code).emit('boom', { id: n.id, p: arr(n.pos), w: 'frag' }); explode(R, n.pos, R.players.get(n.owner) || null, 'frag', 6, 140, 0); }
     }
     if (!R.started) continue;
@@ -283,7 +286,7 @@ io.on('connection', sock => {
     const sp = 7.2 * (powers(R, P) ? P.me.speed : 1) * 1.4 + ((t < P.dashUntil || t < P.pushUntil) ? 22 : 0);
     P.budget = Math.min(sp * .6 + 2, P.budget + sp * dt);
     const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
-    if (d > P.budget + .3 || Math.abs(p.x) > 20 || Math.abs(p.z) > 20 || p.y < -.1 || p.y > 12) { sock.emit('corr', { p: arr(P.pos) }); return; }
+    if (d > P.budget + .3 || Math.abs(p.x) > R.mc.half || Math.abs(p.z) > R.mc.half || p.y < -.1 || p.y > 12) { sock.emit('corr', { p: arr(P.pos) }); return; }
     P.budget -= d; P.pos = p; P.yaw = num(m.y, 0, -1e4, 1e4); P.pitch = num(m.pi, 0, -1.6, 1.6); P.crouch = !!m.c;
     const c = m.w | 0; if (c >= 0 && c < P.weps.length) P.cur = c;
     P.hist.push({ t, x: p.x, y: p.y, z: p.z, c: P.crouch }); while (P.hist.length && P.hist[0].t < t - 1000) P.hist.shift();
@@ -302,7 +305,7 @@ io.on('connection', sock => {
     const dmul = (w.up ? 1.1 : 1) * (me ? P.me.dmg : 1) * (od ? 1.5 : 1), ends = [];
     const targets = [...R.players.values()].filter(T => T !== P && T.alive).map(T => ({ T, p: posAt(T, rt) }));
     for (const d of dirs) {
-      const maxR = W.pellets > 1 ? 40 : 260, tw = Math.min(CY.rayWorld(BOXES, o, d), maxR), hits = [];
+      const maxR = W.pellets > 1 ? 40 : 260, tw = Math.min(CY.rayWorld(R.mc.boxes, o, d), maxR), hits = [];
       for (const { T, p } of targets) { const r = CY.rayEnt(o, d, p, p.c); if (r.d < tw) hits.push({ T, ...r }); }
       hits.sort((a, b) => a.d - b.d);
       for (const h of (W.pierce ? hits : hits.slice(0, 1))) {
@@ -329,7 +332,7 @@ io.on('connection', sock => {
       if (T === P || !T.alive) continue; const p = posAt(T, t - 120), dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d > 2.4 || Math.abs(p.y - P.pos.y) > 1.3 || Math.abs(CY.angDiff(P.yaw, Math.atan2(-dx, -dz))) > .7) continue; if (!best || d < best.d) best = { T, d };
     }
-    if (best && CY.rayWorld(BOXES, eyeOf(P), CY.fwd(P.yaw, P.pitch)) > .3) damage(R, best.T, 100 * (powers(R, P) ? P.me.dmg : 1), P, 'knife', false);
+    if (best && CY.rayWorld(R.mc.boxes, eyeOf(P), CY.fwd(P.yaw, P.pitch)) > .3) damage(R, best.T, 100 * (powers(R, P) ? P.me.dmg : 1), P, 'knife', false);
   });
 
   sock.on('nade', (m, ack) => {
@@ -348,7 +351,7 @@ io.on('connection', sock => {
 
   sock.on('pick', m => {
     const { R, P } = ctx(); if (!R || !R.started || !P.alive || !m) return;
-    const i = m.i | 0, p = R.pickups[i], s = CY.SPOTS[i]; if (!p || !p.active || !R.settings.pickupsOn) return;
+    const i = m.i | 0, p = R.pickups[i], s = R.mc.spots[i]; if (!p || !p.active || !R.settings.pickupsOn) return;
     const wid = R.settings.spots[i]; if (!R.settings.allowed[wid]) return;
     if (Math.hypot(s.x - P.pos.x, s.z - P.pos.z) > 2.2 || Math.abs(s.y - P.pos.y) > 1.6) return;
     p.active = false; p.t = now() + 30000; givePrimary(P, mkW(wid)); sendInv(R, P, 'Picked up ' + WEAPONS[wid].name); emitPickups(R);
@@ -402,7 +405,7 @@ io.on('connection', sock => {
       case 'forceLoot': if (R.started) {
         const rar = CY.RAR[m.rar] ? m.rar : 'legendary'; let p = null;
         if (m.where === 'centre') p = { x: 0, y: 0, z: 1.2 };
-        if (m.where === 'me' && P.alive) { const f = CY.fwd(P.yaw, 0); p = { x: clamp(P.pos.x + f.x * 1.5, -19, 19), y: P.pos.y, z: clamp(P.pos.z + f.z * 1.5, -19, 19) }; }
+        if (m.where === 'me' && P.alive) { const f = CY.fwd(P.yaw, 0); p = { x: clamp(P.pos.x + f.x * 1.5, 1 - R.mc.half, R.mc.half - 1), y: P.pos.y, z: clamp(P.pos.z + f.z * 1.5, 1 - R.mc.half, R.mc.half - 1) }; }
         spawnLoot(R, rar, p);
       } break;
       case 'respawnPickups': R.pickups.forEach(p => { p.active = true; p.t = 0; }); emitPickups(R); break;
