@@ -1,0 +1,10 @@
+# Netlify: serve the game from the client folder. No build step needed.
+[build]
+  base = "/"
+  publish = "client"
+  command = "echo 'Static site, nothing to build'"
+
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
