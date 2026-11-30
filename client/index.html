@@ -125,6 +125,7 @@ kbd{font:600 13px Barlow,sans-serif;background:#262c35;border:1px solid #3a424e;
     <button class="big" data-go="loadout">Loadouts</button>
     <button class="big" data-go="settingsS">Settings</button>
     <button class="big" data-go="admin">Admin panel 🔒</button>
+    <button class="big" data-go="super">Superpower mode ⚡</button>
   </div>
   <div class="panel">
     <h2>Quick match</h2>
@@ -136,11 +137,12 @@ kbd{font:600 13px Barlow,sans-serif;background:#262c35;border:1px solid #3a424e;
     <div class="ctl">
       <span><kbd>W A S D</kbd></span><span>Move</span>
       <span><kbd>Mouse</kbd></span><span>Look · left click fire · right click aim down sights</span>
+      <span><kbd>T</kbd></span><span>Aim down sights / scope in · press again to stop (no mouse needed)</span>
       <span><kbd>Shift</kbd> <kbd>Space</kbd> <kbd>C</kbd></span><span>Sprint · jump · crouch</span>
       <span><kbd>R</kbd> <kbd>1</kbd> <kbd>2</kbd></span><span>Reload · switch weapon (or scroll)</span>
       <span><kbd>G</kbd> <kbd>V</kbd></span><span>Frag grenade · knife</span>
       <span><kbd>E</kbd></span><span>Pick up weapon · hold to open loot box</span>
-      <span><kbd>Q</kbd> <kbd>F</kbd> <kbd>X</kbd> <kbd>Z</kbd></span><span>Admin abilities: dash · med-kit · overdrive · shockwave</span>
+      <span><kbd>Q</kbd> <kbd>F</kbd> <kbd>X</kbd> <kbd>Z</kbd></span><span>Superpower abilities: dash · med-kit · overdrive · shockwave</span>
       <span><kbd>Tab</kbd> <kbd>Esc</kbd></span><span>Scoreboard · pause</span>
       <span><kbd>← →</kbd></span><span>Turn (backup if mouse lock is blocked)</span>
     </div>
@@ -152,9 +154,9 @@ kbd{font:600 13px Barlow,sans-serif;background:#262c35;border:1px solid #3a424e;
   <div id="on_join">
     <div class="grid"><label>Your name <input id="on_name" maxlength="16" autocomplete="nickname"></label></div>
     <details id="on_adv" style="margin-top:8px"><summary class="mut" style="cursor:pointer">Advanced · game server</summary><label style="margin-top:8px">Game server address <input id="on_url" placeholder="https://your-server.up.railway.app" autocomplete="off"></label></details>
-    <div class="card"><h3 style="margin-top:0">Create a room</h3><div class="grid"><label>Mode <select id="on_mode"><option value="1v1">1v1 duel</option><option value="ffa">Free-for-all · up to 8 players</option></select></label></div>
-      <div class="row"><button class="pri" data-net="create">Create room</button></div><p class="mut">You get a 4-letter code to send to your opponent, and you become the room's admin.</p></div>
-    <div class="card"><h3 style="margin-top:0">Join a room</h3><div class="row" style="margin-top:0"><label style="flex:1">Room code <input id="on_code" maxlength="4" autocomplete="off" style="text-transform:uppercase;letter-spacing:.2em"></label><button class="pri" data-net="join">Join</button></div></div>
+    <div class="card"><h3 style="margin-top:0">Create a room</h3><div class="grid"><label>Mode <select id="on_mode"><option value="1v1">1v1 duel</option><option value="ffa">Free-for-all · up to 8 players</option></select></label><label>Room password (optional) <input id="on_newpass" maxlength="24" autocomplete="off" placeholder="Leave empty for none"></label></div>
+      <div class="row"><button class="pri" data-net="create">Create room</button></div><p class="mut">You get a 4-letter code to send to your opponent, and you become the room's admin. With a password, people can join even mid-match as long as they have the code and the password.</p></div>
+    <div class="card"><h3 style="margin-top:0">Join a room</h3><div class="row" style="margin-top:0"><label style="flex:1">Room code <input id="on_code" maxlength="4" autocomplete="off" style="text-transform:uppercase;letter-spacing:.2em"></label><label style="flex:1">Room password <input id="on_pass" maxlength="24" autocomplete="off" placeholder="If it has one"></label><button class="pri" data-net="join">Join</button></div></div>
     <div class="err" id="on_err" role="status"></div>
   </div>
   <div id="on_lobby" hidden></div>
@@ -182,12 +184,18 @@ kbd{font:600 13px Barlow,sans-serif;background:#262c35;border:1px solid #3a424e;
   <button class="big" data-go="loadout">Loadouts</button>
   <button class="big" data-go="settingsS">Settings</button>
   <button class="big" data-go="admin">Admin panel 🔒</button>
+  <button class="big" data-go="super">Superpower mode ⚡</button>
   <button class="big" data-go="quit">Quit to menu</button>
 </div></div>
 
 <div id="admin" class="ov"><div class="panel">
   <div class="head"><h2>Admin panel</h2><span id="a_status" role="status" style="color:var(--o2);flex:1"></span><button data-go="back">Close</button></div>
   <div id="adminBody"></div>
+</div></div>
+
+<div id="super" class="ov"><div class="panel">
+  <div class="head"><h2>Superpower mode ⚡</h2><span id="s_status" role="status" style="color:var(--o2);flex:1"></span><button data-go="back">Close</button></div>
+  <div id="superBody"></div>
 </div></div>
 
 <div id="end" class="ov"><div class="panel" style="max-width:720px">
@@ -221,6 +229,7 @@ let assigned={};
 const prefs={sens:1,fov:80,vol:.7,quality:'high',slot:0,slots:[{primary:'ar',secondary:'pistol'},{primary:'smg',secondary:'pistol'},{primary:'sniper',secondary:'pistol'}],adminPass:'admin',presets:[],me:clone(ME_DEFAULT),netName:'',netUrl:''};
 try{const s=localStorage.getItem('cy_prefs2');if(s)Object.assign(prefs,JSON.parse(s));else{const o=JSON.parse(localStorage.getItem('cy_prefs')||'{}');delete o.quality;Object.assign(prefs,o)}}catch(e){}
 prefs.me={...clone(ME_DEFAULT),...prefs.me,ab:{...clone(ME_DEFAULT.ab),...(prefs.me&&prefs.me.ab||{})}};
+if(!prefs.v2){prefs.me.on=false;prefs.v2=1}
 const savePrefs=()=>{try{localStorage.setItem('cy_prefs2',JSON.stringify(prefs))}catch(e){}};
 const ME=prefs.me;
 
@@ -466,7 +475,8 @@ function makeEnt(name,isBot,color){return{name,isBot,color,pos:new V3(),vel:new 
  mesh:isBot?makeBotMesh(color):null,ai:{think:0,seen:0,str:1,strT:0,repath:0,path:null,err:.04,aimH:1.2,stuckT:0,lastP:new V3()}}}
 const player=makeEnt('You',false,0xffffff);ents=[player];
 const ab={dash:0,heal:0,overdrive:0,shockwave:0,odT:0,dashT:0};
-const powers=()=>state.isAdmin&&ME.on;
+const superAllowed=()=>{const m=settings.superMode||'admin';if(!net.on)return m!=='off';return m==='all'||(m==='admin'&&state.isAdmin)||(m==='list'&&(settings.superList||[]).includes(player.name))};
+const powers=()=>superAllowed()&&ME.on;
 const isMe=e=>e===player&&powers();
 const maxHp=e=>isMe(e)?ME.maxHp:settings.maxHp;
 const infAmmo=e=>settings.infAmmo||(isMe(e)&&ME.infAmmo);
@@ -487,7 +497,7 @@ function spawn(e){let best=null,bs=-1;for(let k=0;k<30;k++){const c=randFree();l
  e.pos.set(best.x,0,best.z);e.vel.set(0,0,0);e.yaw=Math.atan2(best.x,best.z);e.pitch=0;e.hp=maxHp(e);e.alive=true;e.protect=2;e.deadT=0;e.crouch=false;
  equip(e,getLoadout(e));
  if(e.mesh){e.mesh.visible=true;e.mesh.rotation.set(0,e.yaw,0);e.ai.path=null;e.ai.target=null;e.ai.lastP.copy(e.pos)}
- if(e===player)$('#death').style.display='none'}
+ if(e===player){$('#death').style.display='none';adsT=false}}
 
 /* ================= AUDIO ================= */
 let AC=null,master=null,nbuf=null,verb=null;
@@ -682,7 +692,7 @@ function updateBotMesh(b,dt){const m=b.mesh,u=m.userData;u.xray.visible=b.alive&
  u.aim.rotation.x=b.pitch;u.flash.visible=state.now-b.lastFired<.045;if(u.flash.visible)u.flash.material.rotation=Math.random()*6}
 
 /* ================= PLAYER ================= */
-const keys={};let mouseL=false,mouseR=false,ads=0,camKick=0,flashT=0,flashT2=0,knifeT=0,hitT=0,hurtT=0,eTap=false,eyeH=1.6,sprinting=false,shake=0,fovPunch=0;
+const keys={};let mouseL=false,mouseR=false,adsT=false,ads=0,camKick=0,flashT=0,flashT2=0,knifeT=0,hitT=0,hurtT=0,eTap=false,eyeH=1.6,sprinting=false,shake=0,fovPunch=0;
 function updateEnt(e,dt){e.fireCd-=dt;e.knifeCd-=dt;e.protect-=dt;if(e.reloadT>0){e.reloadT-=dt;if(e.reloadT<=0)finishReload(e)}
  if(net.on){if(!e.alive)e.respawnT-=dt;return}
  const me=isMe(e),mh=maxHp(e);if(e.hp>mh)e.hp=mh;
@@ -693,7 +703,7 @@ function updatePlayer(dt){const p=player,me=powers();
  p.yaw+=((keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0))*2.4*dt;p.pitch=clamp(p.pitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*1.6*dt,-1.5,1.5);
  if(!p.alive){const r=$('#rsp');if(r)r.textContent='Respawning in '+Math.max(0,Math.ceil(p.respawnT));return}
  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);p.crouch=!!keys.KeyC;
- sprinting=!!keys.ShiftLeft&&f>0&&!mouseL&&ads<.3&&!p.crouch&&p.reloadT<=0;const sp=(p.crouch?2.4:sprinting?7.2:mouseR?3.4:5.2)*(me?ME.speed:1);
+ sprinting=!!keys.ShiftLeft&&f>0&&!mouseL&&ads<.3&&!p.crouch&&p.reloadT<=0;const sp=(p.crouch?2.4:sprinting?7.2:(mouseR||adsT)?3.4:5.2)*(me?ME.speed:1);
  let wx=-Math.sin(p.yaw)*f+Math.cos(p.yaw)*s,wz=-Math.cos(p.yaw)*f-Math.sin(p.yaw)*s;const l=Math.hypot(wx,wz);if(l){wx=wx/l*sp;wz=wz/l*sp}
  if(ab.dashT<=0){const k=Math.min(1,dt*(p.grounded?14:3));p.vel.x+=(wx-p.vel.x)*k;p.vel.z+=(wz-p.vel.z)*k}
  moveEnt(p,p.vel.x*dt,p.vel.z*dt,dt);footstep(p,dt);
@@ -716,7 +726,7 @@ function updateCamera(dt){const p=player;
  flashT2-=dt;flashLight.intensity=flashT>0?6:flashT2>0?12*flashT2/.12:0;if(flashT>0){flashLight.position.copy(cam.position).addScaledVector(fwd(p.yaw,p.pitch),1.2);flashLight.distance=9}
  updateVM(dt)}
 function updateVM(dt){const p=player,w=p.weps[p.cur],W=w&&WEAPONS[w.id];vm.visible=p.alive&&!!vmGun&&!(W&&W.scope&&ads>.9);
- const want=mouseR&&p.alive&&p.reloadT<=0&&!sprinting&&W&&knifeT<=0?1:0;ads+=(want-ads)*Math.min(1,dt*(want?11:14));
+ const want=(mouseR||adsT)&&p.alive&&p.reloadT<=0&&!sprinting&&W&&knifeT<=0?1:0;ads+=(want-ads)*Math.min(1,dt*(want?11:14));
  vmSun.position.copy(SUN).applyQuaternion(cam.quaternion.clone().invert());flashT-=dt;knifeT-=dt;
  if(!vmGun||!W)return;const u=vmGun.userData,mv=Math.hypot(p.vel.x,p.vel.z);
  vs.equip=Math.min(1,vs.equip+dt/.35);vs.sprint+=((sprinting?1:0)-vs.sprint)*Math.min(1,dt*8);
@@ -762,7 +772,7 @@ function updateAbilHUD(){const el=$('#abil');if(!powers()){if(el.innerHTML)el.in
 function updateHUD(dt){if(!state.playing)return;const p=player,w=p.weps[p.cur],W=w&&WEAPONS[w.id],mh=maxHp(p);
  const s=Math.max(0,state.time);T('#timer',Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'));
  const lb=leaderboard(),lead=lb[0];T('#score',`You ${p.kills} · ${lead===p?'You lead':'Leader '+lead.name+' '+lead.kills} · first to ${settings.scoreLimit}${net.on?' · '+Math.round(net.rtt)+' ms':''}`);
- T('#hpl',isMe(p)?(ME.god?'Health · god mode':'Health · admin'):'Health');T('#hpn',Math.ceil(p.hp)+(mh!==100?' / '+mh:''));$('#hpb').style.width=clamp(p.hp/mh*100,0,100)+'%';$('#hpb').style.background=p.hp/mh<.35?'#ff3b3b':ME.god&&isMe(p)?'#ffd060':'#e9e4da';
+ T('#hpl',isMe(p)?(ME.god?'Health · god mode':'Health · superpowers'):'Health');T('#hpn',Math.ceil(p.hp)+(mh!==100?' / '+mh:''));$('#hpb').style.width=clamp(p.hp/mh*100,0,100)+'%';$('#hpb').style.background=p.hp/mh<.35?'#ff3b3b':ME.god&&isMe(p)?'#ffd060':'#e9e4da';
  $('#arw').style.display=p.armor>0?'block':'none';$('#arb').style.width=Math.min(100,p.armor)+'%';$('#prot').style.display=p.alive&&p.protect>0?'block':'none';
  T('#wname',p.reloadT>0?'Reloading…':wname(w)+(ab.odT>0?' · OVERDRIVE '+ab.odT.toFixed(1):''));T('#mag',w?w.mag:0);T('#res',w?(infAmmo(p)&&!W.legend?'/ ∞':'/ '+w.res):'');T('#nades','Frags '+p.grenades);
  const mv=Math.hypot(p.vel.x,p.vel.z)>1,sp=W?(ads>.8?W.ads:W.spread)*(mv?1.5:1)*(p.crouch?.7:1)*(p.grounded?1:2):.02;
@@ -814,18 +824,18 @@ document.addEventListener('contextmenu',e=>{if(state.playing)e.preventDefault()}
 document.addEventListener('wheel',e=>{if(active()&&player.weps.length>1)switchWep(player,(player.cur+(e.deltaY>0?1:player.weps.length-1))%player.weps.length)},{passive:true});
 document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.matches('input,select'))return;if(!active())return;
  if(['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys[e.code]=true;if(e.repeat)return;
- const p=player;if(e.code==='Digit1')switchWep(p,0);if(e.code==='Digit2')switchWep(p,1);if(e.code==='KeyR')startReload(p);if(e.code==='KeyG')throwNade(p);if(e.code==='KeyV')knife(p);if(e.code==='KeyE')eTap=true;if(e.code==='Space')jump();
+ const p=player;if(e.code==='Digit1')switchWep(p,0);if(e.code==='Digit2')switchWep(p,1);if(e.code==='KeyR')startReload(p);if(e.code==='KeyG')throwNade(p);if(e.code==='KeyV')knife(p);if(e.code==='KeyE')eTap=true;if(e.code==='KeyT')adsT=!adsT;if(e.code==='Space')jump();
  const a=ABIL.find(x=>'Key'+x[1]===e.code);if(a)useAbility(a[0]);
  if(e.code==='Enter'&&net.on){e.preventDefault();openChat();return}
  if(e.code==='Escape'&&(state.noLock||!locked))pause()});
 document.addEventListener('keyup',e=>{keys[e.code]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouseL=mouseR=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouseL=mouseR=adsT=false});
 
 /* ================= SCREENS ================= */
-const SCREENS=['menu','online','loadout','settingsS','pause','admin','end'];
+const SCREENS=['menu','online','loadout','settingsS','pause','admin','super','end'];
 function hideAll(){SCREENS.forEach(s=>$('#'+s).classList.remove('on'))}
-function show(id){hideAll();$('#'+id).classList.add('on');if(id==='menu'||id==='pause')state.back=id;if(id==='loadout')renderLoadout();if(id==='settingsS')renderSettings();if(id==='admin')renderAdmin();if(id==='menu')syncQuick();if(id==='online')renderOnline()}
-function pause(){if(!active())return;T('#pauseTitle',net.on?'Paused · the match keeps going':'Paused');state.paused=true;for(const k in keys)keys[k]=false;mouseL=mouseR=false;try{document.exitPointerLock()}catch(e){}show('pause')}
+function show(id){hideAll();$('#'+id).classList.add('on');if(id==='menu'||id==='pause')state.back=id;if(id==='loadout')renderLoadout();if(id==='settingsS')renderSettings();if(id==='admin')renderAdmin();if(id==='menu')syncQuick();if(id==='online')renderOnline();if(id==='super')renderSuper()}
+function pause(){if(!active())return;T('#pauseTitle',net.on?'Paused · the match keeps going':'Paused');state.paused=true;for(const k in keys)keys[k]=false;mouseL=mouseR=adsT=false;try{document.exitPointerLock()}catch(e){}show('pause')}
 function resume(){hideAll();state.paused=false;lock()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const g=b.dataset.go;
  if(g==='play'){if(net.on)netLeave();readQuick();startMatch();lock()}else if(g==='resume')resume();else if(g==='quit')quit();else if(g==='again'){if(net.on){if(state.isAdmin)net.admin('restart')}else{startMatch();lock()}}
@@ -846,9 +856,9 @@ $('#settingsS').addEventListener('input',e=>{if(e.target.id==='s_q')return;prefs
 $('#s_q').addEventListener('change',()=>{prefs.quality=$('#s_q').value;applyQuality();savePrefs()});
 
 /* ================= ADMIN ================= */
-let adminTab='me';const adminLog=[];
+let adminTab='match';const adminLog=[];
 function log(m){const d=new Date();adminLog.unshift(d.toTimeString().slice(0,8)+'  '+m);if(adminLog.length>80)adminLog.pop()}
-const TABS=[['me','My powers'],['match','Match'],['loadouts','Loadouts'],['weapons','Weapons'],['loot','Loot & pickups'],['players','Players'],['presets','Presets'],['log','Log & security']];
+const TABS=[['match','Match'],['loadouts','Loadouts'],['weapons','Weapons'],['loot','Loot & pickups'],['players','Players'],['super','Superpowers'],['presets','Presets'],['log','Log & security']];
 function renderAdmin(){const B_=$('#adminBody');
  if(net.on&&!state.isAdmin){B_.innerHTML='<p>Only the room admin can use this panel. The admin is the player who created the room.</p>';return}
  if(!state.isAdmin){B_.innerHTML=`<form id="a_login" style="max-width:380px"><p>Enter the admin password to control your powers, loadouts, weapons, loot and players.</p><label>Password <input type="password" id="a_pw" autocomplete="off"></label><div class="err" id="a_err"></div><div class="row"><button class="pri">Unlock</button></div><p class="mut">Default password is <b>admin</b>. Change it under Log &amp; security. It is kept in this browser only.</p></form>`;
@@ -864,7 +874,13 @@ const readLo=p=>({primary:$('#'+p+'_p').value||null,secondary:$('#'+p+'_s').valu
 const entByName=n=>ents.find(e=>e.name===n);
 const AB_DESC={dash:'Burst of speed in the direction you are moving',heal:'Instantly refill health and add 50 armour',overdrive:'Double fire rate, +50% damage and half recoil for a few seconds',shockwave:'Blast around you that damages and throws back nearby players'};
 const TAB_HTML={
- me:()=>`${chk('me_on','Use my admin powers',ME.on)}<p class="mut" style="margin:6px 0 0">These apply only to you, and only while the admin panel is unlocked. Changes take effect straight away.</p>
+ super:()=>{const names=net.on?[player.name,...remotes.map(r=>r.name)]:[player.name],L=settings.superList||[];
+  return`<p class="mut" style="margin-top:0">Superpower mode lets players boost themselves: more health, god mode, speed, damage, x-ray and special abilities. Here you decide who is allowed to use it. Each player then sets their own powers in Superpower mode.</p>
+  <div class="grid"><label>Who can use superpowers <select id="sp_mode">${opts([['off','Nobody · switched off'],['admin','Only me (the admin)'],['all','Everyone in the room'],['list','Only the players I pick']],settings.superMode||'admin')}</select></label></div>
+  ${settings.superMode==='list'?`<div class="grid" style="margin-top:12px">${names.map(n=>`<label class="chk"><input type="checkbox" data-spn="${esc(n)}"${L.includes(n)?' checked':''}> ${esc(n)}</label>`).join('')}</div>`:''}
+  ${net.on?'':'<p class="mut">Offline it is just you, so any setting other than Nobody lets you use superpowers.</p>'}
+  <div class="row"><button class="pri" data-go="super">Open my superpowers ⚡</button></div>`},
+ me:()=>`${chk('me_on','Use superpowers',ME.on)}<p class="mut" style="margin:6px 0 0">These apply only to you. Changes take effect straight away${net.on?', and the server applies them so they work in online matches':''}.</p>
   <h3>Health</h3><div class="grid">${num('me_hp','Max health',ME.maxHp,1,5000)}${num('me_regen','Regen per second',ME.regen,0,1000)}${num('me_rdelay','Regen delay (seconds)',ME.regenDelay,0,15,.5)}
   <label>Armour on spawn <select id="me_armor">${opts([[0,'None'],[50,'50'],[100,'100'],[200,'200']],ME.armor)}</select></label></div>
   <div class="grid" style="margin-top:12px">${chk('me_god','God mode · take no damage',ME.god)}</div><div class="row"><button class="pri" data-act="meFill">Fill my health now</button><button data-act="meRespawn">Respawn me</button></div>
@@ -877,7 +893,7 @@ const TAB_HTML={
   ${net.on?'':`<label>Bot difficulty <select id="a_diff">${opts([['easy','Easy'],['medium','Medium'],['hard','Hard']],settings.diff)}</select></label>`}</div>
   <div class="grid" style="margin-top:14px">${chk('a_regen','Health regen',settings.regen)}${chk('a_head','Headshots only',settings.headOnly)}${chk('a_inf','Infinite ammo for everyone',settings.infAmmo)}</div>
   <div class="row"><button class="pri" data-act="applyMatch">Apply now</button><button data-act="restart">${state.playing?'Restart match':'Start match'}</button>${state.playing&&!state.ended?'<button class="bad" data-act="endMatch">End match</button>':''}</div>
-  <p class="mut">Changes apply live. Lowering the bot count removes bots straight away.</p>`,
+  <p class="mut">Changes apply live.${net.on?'':' Lowering the bot count removes bots straight away.'}</p>${net.on?roomCard('mt').replace('data-net="room" data-p="mt"','data-act="saveRoom"'):''}`,
  loadouts:()=>`<div class="card"><h3 style="margin-top:0">My loadout</h3>${loForm('m',assigned[player.name])}<div class="row"><button class="pri" data-act="equipMine">Equip now and keep on respawn</button></div></div>
   <div class="card"><h3 style="margin-top:0">Assign to players</h3><div class="grid"><label>Who <select id="a_who">${opts(entOpts(true),'*')}</select></label></div>${loForm('t')}<div class="row"><button class="pri" data-act="assign">Assign and equip now</button></div>
   <div style="margin-top:12px">${chk('a_lock','Lock loadouts · players can\'t pick their own',settings.lock)}</div></div>
@@ -904,7 +920,23 @@ function refreshPTable(){const t=$('#a_ptable');if(!t)return;const rows=t.queryS
  if(!state.playing||rows.length!==ents.length||ents.some((e,i)=>rows[i].dataset.n!==e.name)){t.innerHTML=ptable();return}
  ents.forEach((e,i)=>{const c=rows[i].cells;T(c[1],e.kills);T(c[2],e.deaths);T(c[3],e.alive?Math.ceil(e.hp):'dead');T(c[4],Math.round(e.armor));T(c[5],wname(e.weps[e.cur]))})}
 setInterval(()=>{if(state.isAdmin&&adminTab==='players'&&$('#admin').classList.contains('on'))refreshPTable()},1000);
-function adminMsg(m){const el=$('#a_status');if(!el)return;el.textContent=m;clearTimeout(adminMsg.h);adminMsg.h=setTimeout(()=>el.textContent='',4000)}
+function adminMsg(m){for(const el of[$('#a_status'),$('#s_status')]){if(el)el.textContent=m}clearTimeout(adminMsg.h);adminMsg.h=setTimeout(()=>{for(const el of[$('#a_status'),$('#s_status')])if(el)el.textContent=''},4000)}
+function renderSuper(){const B_=$('#superBody');
+ if(!superAllowed()){B_.innerHTML=`<p>${(settings.superMode||'admin')==='off'?'Superpower mode is switched off for this game.':'The admin hasn\u2019t given you superpowers in this room.'}</p><p class="mut">${net.on&&!state.isAdmin?'Ask the room admin to allow you in Admin panel → Superpowers.':'Turn it on in Admin panel → Superpowers.'}</p><div class="row"><button data-go="admin">Admin panel</button></div>`;return}
+ B_.innerHTML=TAB_HTML.me()}
+$('#superBody').addEventListener('input',e=>{const t=e.target;if(t.type==='range'&&t.dataset.suf){const v=$('#'+t.id+'_v');if(v)v.textContent=(+t.value).toFixed(2)+t.dataset.suf}});
+$('#superBody').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=(net.on&&NET_ACT[b.dataset.act])||ACT[b.dataset.act];if(f)f(b.dataset)});
+$('#superBody').addEventListener('change',e=>{const t=e.target,id=t.id;
+ if(ME_MAP[id]){const[k,mn,mx]=ME_MAP[id];ME[k]=clamp(+t.value||0,mn,mx);if(k==='maxHp'&&player.alive)player.hp=Math.min(player.hp,ME.maxHp);saveMe();return}
+ if(ME_CHK[id]){ME[ME_CHK[id]]=t.checked;saveMe();if(id==='me_on'){if(player.alive)player.hp=Math.min(player.hp,maxHp(player));adminMsg(t.checked?'Superpowers on':'Superpowers off')}return}
+ if(id==='me_armor'){ME.armor=+t.value;saveMe();return}
+ if(id.startsWith('ab_')){ME.ab[id.slice(3)].on=t.checked;saveMe();return}
+ if(id.startsWith('abcd_')){ME.ab[id.slice(5)].cd=clamp(+t.value||0,0,120);saveMe();return}
+ if(id==='abx_overdrive'){ME.ab.overdrive.dur=clamp(+t.value||6,1,30);saveMe();return}
+ if(id==='abx_shockwave'){ME.ab.shockwave.dmg=clamp(+t.value||0,0,500);saveMe()}});
+$('#adminBody').addEventListener('change',e=>{const t=e.target;
+ if(t.id==='sp_mode'){settings.superMode=t.value;log('Superpowers: '+t.options[t.selectedIndex].text);syncSettings();renderAdmin();return}
+ if(t.dataset.spn!==undefined){const L=new Set(settings.superList||[]);if(t.checked)L.add(t.dataset.spn);else L.delete(t.dataset.spn);settings.superList=[...L];log(`Superpowers ${t.checked?'allowed for':'removed from'} ${t.dataset.spn}`);syncSettings()}});
 const BUILTIN=[
  {name:'Default',s:clone(DEFAULTS),a:{}},
  {name:'Snipers only',s:{...clone(DEFAULTS),allowed:{ar:false,smg:false,shotgun:false,sniper:true,lmg:false,pistol:true,rail:true}},a:{'*':{primary:'sniper',secondary:'pistol',grenades:1,armor:0}}},
@@ -913,12 +945,12 @@ const BUILTIN=[
  {name:'Hardcore',s:{...clone(DEFAULTS),maxHp:40,regen:false},a:{}}];
 function applyLive(){if(net.on){buildPickups();return}if(state.playing){setBotCount(settings.bots);buildPickups();for(const e of ents)e.hp=Math.min(e.hp,maxHp(e));state.time=Math.max(1,settings.timeMin*60-state.elapsed)}}
 function applyTo(names,lo){for(const n of names){const e=entByName(n);if(e&&e.alive)equip(e,{grenades:2,armor:0,...lo})}}
-const saveMe=()=>{savePrefs();if(net.on&&state.isAdmin)net.admin('me',{me:ME})};
+const saveMe=()=>{savePrefs();if(net.on)net.emit('me',{me:ME})};
 const syncSettings=()=>{if(net.on&&state.isAdmin)net.admin('settings',{s:settings,as:assigned})};
 const ACT={
- meFill(){if(player.alive){player.hp=maxHp(player);adminMsg('Health filled')}else adminMsg(state.playing?'You are dead · respawn first':'Start a match first')},
- meRespawn(){if(!state.playing){adminMsg('Start a match first, then you can respawn.');return}spawn(player);log('Admin respawned');adminMsg('You respawned')},
- meReset(){Object.assign(ME,clone(ME_DEFAULT));saveMe();log('Admin powers reset');renderAdmin()},
+ meFill(){if(!powers()){adminMsg('Turn on Use superpowers first.');return}if(player.alive){player.hp=maxHp(player);adminMsg('Health filled')}else adminMsg(state.playing?'You are dead · respawn first':'Start a match first')},
+ meRespawn(){if(!powers()){adminMsg('Turn on Use superpowers first.');return}if(!state.playing){adminMsg('Start a match first, then you can respawn.');return}spawn(player);log('Admin respawned');adminMsg('You respawned')},
+ meReset(){Object.assign(ME,clone(ME_DEFAULT));ME.on=true;saveMe();log('Superpowers reset');renderSuper()},
  applyMatch(){settings.scoreLimit=clamp(+$('#a_score').value||30,1,200);settings.timeMin=clamp(+$('#a_time').value||10,1,60);settings.maxHp=clamp(+$('#a_hp').value||100,10,500);if(!net.on){settings.bots=clamp(+$('#a_bots').value|0,0,11);settings.diff=$('#a_diff').value}
   settings.regen=$('#a_regen').checked;settings.headOnly=$('#a_head').checked;settings.infAmmo=$('#a_inf').checked;applyLive();syncSettings();log(`Match settings: first to ${settings.scoreLimit}, ${settings.timeMin} min, ${settings.maxHp} HP, ${settings.bots} ${settings.diff} bots${settings.headOnly?', headshots only':''}${settings.infAmmo?', infinite ammo':''}`);toast('Settings applied');renderAdmin()},
  restart(){log('Match restarted');startMatch();lock()},
@@ -970,19 +1002,21 @@ function connectTo(url){return new Promise((res,rej)=>{const s=window.io(url,{tr
 const entById=id=>id===net.id?player:net.players.get(id);
 const r3=n=>Math.round(n*1000)/1000;
 
-async function netGo(kind){
+async function netGo(kind){if(netGo.busy)return;netGo.busy=true;try{await netGoInner(kind)}finally{netGo.busy=false}}
+async function netGoInner(kind){
  const name=$('#on_name').value.trim(),url=($('#on_url').value.trim()||defaultServer()).replace(/\/+$/,''),code=$('#on_code').value.trim().toUpperCase();
  if(!url){T('#on_err','Enter the game server address first.');$('#on_url').focus();return}
  if(kind==='join'&&code.length!==4){T('#on_err','Room codes are 4 letters.');$('#on_code').focus();return}
  prefs.netName=name;prefs.netUrl=url;savePrefs();audioInit();T('#on_err','Connecting…');
  try{if(!net.sock||!net.sock.connected||net.url!==url){if(net.sock)net.sock.close();await loadIO();net.sock=await connectTo(url);net.url=url;bindNet(net.sock)}}
  catch(e){T('#on_err',e.message);return}
- const payload={name:name||'Player',mode:$('#on_mode').value,code,loadout:prefs.slots[prefs.slot],me:ME};
- net.sock.emit(kind,payload,res=>{if(!res||!res.ok){T('#on_err',(res&&res.err)||'Something went wrong. Try again.');return}
+ const pass=kind==='create'?$('#on_newpass').value.trim():$('#on_pass').value.trim();
+ const payload={name:name||'Player',mode:$('#on_mode').value,code,pass,loadout:prefs.slots[prefs.slot],me:ME};
+ await new Promise(done=>net.sock.emit(kind,payload,res=>{done();if(!res||!res.ok){T('#on_err',(res&&res.err)||'Something went wrong. Try again.');if(res&&res.needPass)$('#on_pass').focus();return}net.pass=pass;
   T('#on_err','');if(!net.on){net.saved={s:clone(settings),a:clone(assigned)}}
   net.on=true;net.id=res.id;net.code=res.code;net.name=res.name;player.name=res.name;state.isAdmin=false;
   if(state.playing&&!net.started){state.playing=false;clearWorld();bots.forEach(b=>b.mesh.visible=false);$('#hud').classList.remove('on')}
-  renderOnline()})}
+  renderOnline()}))}
 function netLeave(){if(net.sock){net.emit('leave');}net.on=false;net.lobby=null;net.id=null;net.code=null;net.snaps=[];
  for(const id of[...net.players.keys()])removeRemote(id);ents=[player,...bots];player.name='You';state.isAdmin=false;$('#chat').innerHTML='';
  if(net.saved){Object.assign(settings,net.saved.s);assigned=net.saved.a;net.saved=null}
@@ -1034,7 +1068,8 @@ function openChat(){const c=$('#chatIn');c.style.display='block';c.value='';setT
 $('#chatIn').addEventListener('keydown',e=>{e.stopPropagation();const c=$('#chatIn');if(e.key==='Enter'){const t=c.value.trim();if(t)net.emit('chat',{t});c.style.display='none';c.blur()}else if(e.key==='Escape'){c.style.display='none';c.blur()}});
 
 function bindNet(s){
- s.on('lobby',L=>{net.lobby=L;const was=state.isAdmin;state.isAdmin=L.admin===net.id;if(state.isAdmin&&!was)net.admin('me',{me:ME});
+ s.on('roomPass',m=>{net.pass=m.pass||'';if($('#online').classList.contains('on'))renderOnline()});
+ s.on('lobby',L=>{net.lobby=L;state.isAdmin=L.admin===net.id;if(L.settings)Object.assign(settings,L.settings);
   for(const pl of L.players){const e=net.players.get(pl.id);if(e){e.kills=pl.kills;e.deaths=pl.deaths}else if(state.playing&&pl.id!==net.id)addRemote(pl)}
   if(L.started===false&&!state.ended&&state.playing){}if($('#online').classList.contains('on'))renderOnline()});
  s.on('start',netStart);
@@ -1064,7 +1099,7 @@ function bindNet(s){
  s.on('ammo',m=>{const w=player.weps[player.cur];if(w&&m.n)w.res+=m.n});
  s.on('push',m=>{player.vel.x+=m.v[0];player.vel.y=m.v[1];player.vel.z+=m.v[2];ab.dashT=.25});
  s.on('corr',m=>{player.pos.set(m.p[0],m.p[1],m.p[2]);player.vel.set(0,0,0)});
- s.on('settings',m=>{Object.assign(settings,m.s);assigned=m.as||{};if(m.endsAt)net.endsAt=m.endsAt;buildPickups();if($('#online').classList.contains('on'))renderOnline()});
+ s.on('settings',m=>{Object.assign(settings,m.s);assigned=m.as||{};if(m.endsAt)net.endsAt=m.endsAt;buildPickups();if($('#super').classList.contains('on'))renderSuper();if($('#online').classList.contains('on'))renderOnline()});
  s.on('end',netEnd);
  s.on('chat',m=>addChat(m.n,m.t));
  s.on('left',m=>{removeRemote(m.id);if(m.name)addChat('',m.name+' left the room')});
@@ -1079,9 +1114,11 @@ function renderOnline(){const L=net.lobby;$('#on_join').hidden=net.on;$('#on_lob
  const adm=state.isAdmin,S_=L.settings,log_=$('#lb_log')?$('#lb_log').innerHTML:'';
  $('#on_lobby').innerHTML=`<div class="lb"><div>
   <div class="mut">Room code · send it to your opponent</div><div class="bigcode">${esc(L.code)}</div><div class="row" style="margin-top:6px"><button class="sm" data-net="copy">Copy code</button></div>
-  <p class="mut">${L.mode==='1v1'?'1v1 duel':'Free-for-all'} · ${L.players.length} of ${L.max} players · first to ${S_.scoreLimit} kills · ${S_.timeMin} min${L.started?' · <b style="color:var(--o2)">match in progress</b>':''}</p>
+  <p class="mut">${L.mode==='1v1'?'1v1 duel':'Free-for-all'} · ${L.players.length} of ${L.max} players · first to ${S_.scoreLimit} kills · ${S_.timeMin} min${L.hasPass?' · 🔒 password protected':''}${L.started?' · <b style="color:var(--o2)">match in progress</b>':''}</p>
+  <p class="mut">Superpowers: ${{off:'off',admin:'admin only',all:'everyone',list:'chosen players'}[S_.superMode||'admin']}${superAllowed()?' · <a href="#" data-go="super" style="color:var(--o2)">set up yours ⚡</a>':''}</p>
   <table><thead><tr><th>Player</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead><tbody>${L.players.map(p=>`<tr><td>${esc(p.name)}${p.id===L.admin?'<span class="badge">admin</span>':''}${p.id===net.id?' <span class="mut">(you)</span>':''}</td><td class="n">${p.kills}</td><td class="n">${p.deaths}</td></tr>`).join('')}</tbody></table>
   ${adm?`<div class="grid" style="margin-top:12px"><label>Kills to win <input type="number" id="lb_score" min="1" max="200" value="${S_.scoreLimit}"></label><label>Time limit (min) <input type="number" id="lb_time" min="1" max="60" value="${S_.timeMin}"></label></div>
+   ${roomCard('lb')}
    <div class="row"><button class="pri" data-net="start">${L.started?'Restart match':'Start match'}</button><button data-go="admin">Admin panel</button><button data-net="leave">Leave room</button></div>
    ${L.players.length<2?'<p class="mut">Waiting for your opponent to join. You can start alone to test the map.</p>':''}`
   :`<p>${L.started?'A match is in progress.':'Waiting for the admin to start the match.'}</p><div class="row">${L.started&&!state.playing?'<button class="pri" data-net="rejoin">Join the match</button>':''}${L.started&&state.playing?'<button class="pri" data-go="resume">Back to the match</button>':''}<button data-net="leave">Leave room</button></div>`}
@@ -1092,14 +1129,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-net]');if(
  else if(k==='leave'){netLeave();show('online')}
  else if(k==='start')net.admin(net.lobby&&net.lobby.started?'restart':'start');
  else if(k==='copy'){try{navigator.clipboard.writeText(net.code).then(()=>toast('Room code copied'),()=>{})}catch(err){}}
- else if(k==='rejoin'){if(!state.playing)net.emit('join',{code:net.code,name:net.name,loadout:prefs.slots[prefs.slot],me:ME},()=>{})}
+ else if(k==='rejoin'){if(!state.playing)net.emit('join',{code:net.code,name:net.name,pass:net.pass,loadout:prefs.slots[prefs.slot],me:ME},()=>{})}
+ else if(k==='room'){const p=b.dataset.p;net.admin('room',{mode:$('#'+p+'_mode').value,pass:$('#'+p+'_pass').value});toast('Room settings saved');adminMsg('Room settings saved')}
  else if(k==='say'){const i=$('#lb_msg'),t=i.value.trim();if(t){net.emit('chat',{t});i.value=''}}});
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='lb_msg'&&e.key==='Enter'){const t=e.target.value.trim();if(t){net.emit('chat',{t});e.target.value=''}}
  if(e.target&&e.target.id==='on_code'&&e.key==='Enter')netGo('join')});
 document.addEventListener('change',e=>{const id=e.target.id;if(!net.on||!state.isAdmin)return;
  if(id==='lb_score'){settings.scoreLimit=clamp(+e.target.value||10,1,200);syncSettings()}if(id==='lb_time'){settings.timeMin=clamp(+e.target.value||5,1,60);syncSettings()}});
+function roomCard(p){if(!net.lobby)return'';return`<div class="card"><h3 style="margin-top:0">Room</h3><div class="grid"><label>Mode <select id="${p}_mode">${opts([['1v1','1v1 duel · 2 players'],['ffa','Free-for-all · up to 8']],net.lobby.mode)}</select></label><label>Room password <input id="${p}_pass" maxlength="24" autocomplete="off" value="${esc(net.pass||'')}" placeholder="None"></label></div>
+ <div class="row"><button data-net="room" data-p="${p}">Save room settings</button></div><p class="mut">Anyone with the code${net.pass?' and password':''} can join, even mid-match. Switch to free-for-all to let more than two people in.</p></div>`}
 const NET_ACT={
- meFill(){if(!(net.lobby&&net.lobby.started)){adminMsg('Start the match first.');return}net.admin('fill');adminMsg('Health filled')},meRespawn(){if(!(net.lobby&&net.lobby.started)){adminMsg('Start the match first, then you can respawn.');return}net.admin('respawnMe');adminMsg('You respawned')},
+ saveRoom(){net.admin('room',{mode:$('#mt_mode').value,pass:$('#mt_pass').value});adminMsg('Room settings saved')},
+ meFill(){if(!(net.lobby&&net.lobby.started)){adminMsg('Start the match first.');return}if(!powers()){adminMsg('Turn on Use superpowers first.');return}net.emit('sp',{a:'fill'});adminMsg('Health filled')},meRespawn(){if(!(net.lobby&&net.lobby.started)){adminMsg('Start the match first, then you can respawn.');return}if(!powers()){adminMsg('Turn on Use superpowers first.');return}net.emit('sp',{a:'respawnMe'});adminMsg('You respawned')},
  restart(){net.admin('restart')},endMatch(){net.admin('end')},
  equipMine(){const lo=readLo('m');net.admin('assign',{who:player.name,lo});log('Admin loadout: '+(lo.primary?WEAPONS[lo.primary].name:'no primary'))},
  assign(){const who=$('#a_who').value,lo=readLo('t');net.admin('assign',{who,lo});log(`Loadout for ${who==='*'?'everyone':who}: ${lo.primary?WEAPONS[lo.primary].name:'no primary'}`);setTimeout(renderAdmin,300)},

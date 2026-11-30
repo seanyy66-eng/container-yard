@@ -42,6 +42,8 @@ function sanitizeSettings(s, prev) {
   for (const k of ['common', 'rare', 'epic', 'legendary']) out.odds[k] = num(s.odds && s.odds[k], D.odds[k], 0, 100);
   for (const k of CY.WIDS) out.allowed[k] = bool(s.allowed && s.allowed[k], D.allowed[k]);
   if (!CY.WIDS.some(k => out.allowed[k] && k !== 'rail')) out.allowed.pistol = true;
+  out.superMode = ['off', 'admin', 'all', 'list'].includes(s.superMode) ? s.superMode : (D.superMode || 'admin');
+  out.superList = Array.isArray(s.superList) ? s.superList.slice(0, 16).map(n => String(n).slice(0, 16)) : (D.superList || []);
   if (Array.isArray(s.spots)) out.spots = CY.SPOTS.map((_, i) => okWep(s.spots[i], true) && s.spots[i] !== 'rail' ? s.spots[i] : D.spots[i]);
   return out;
 }
@@ -62,9 +64,10 @@ function sanitizeMe(m) {
 
 /* ---------- rooms & players ---------- */
 function newCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c; do { c = Array.from({ length: 4 }, () => A[Math.random() * A.length | 0]).join(''); } while (rooms.has(c)); return c; }
-function newRoom(mode) {
+const cleanPass = p => String(p || '').trim().slice(0, 24);
+function newRoom(mode, pass) {
   const duel = mode === '1v1';
-  return { code: newCode(), mode: duel ? '1v1' : 'ffa', max: duel ? 2 : 8, admin: null, players: new Map(), started: false, startAt: 0, endsAt: 0,
+  return { code: newCode(), mode: duel ? '1v1' : 'ffa', max: duel ? 2 : 8, pass: cleanPass(pass), admin: null, players: new Map(), started: false, startAt: 0, endsAt: 0,
     settings: { ...clone(CY.DEFAULTS), scoreLimit: duel ? 10 : 30, timeMin: duel ? 5 : 10 }, assigned: {},
     loots: [], lootSeq: 1, lootT: 0, pickups: CY.SPOTS.map((_, i) => ({ i, active: true, t: 0 })), items: [], itemSeq: 1, nades: [], nadeSeq: 1, colorSeq: 0 };
 }
@@ -78,11 +81,14 @@ function addPlayer(R, sock, m) {
 }
 const pub = P => ({ id: P.id, name: P.name, color: P.color, kills: P.kills, deaths: P.deaths });
 const isAdmin = (R, P) => R.admin === P.id;
-const powers = (R, P) => isAdmin(R, P) && P.me && P.me.on;
+// Superpower mode: the admin decides who may use it, each player sets their own powers
+const superOk = (R, P) => { const m = R.settings.superMode; return m === 'all' || (m === 'admin' && isAdmin(R, P)) || (m === 'list' && (R.settings.superList || []).includes(P.name)); };
+const powers = (R, P) => superOk(R, P) && P.me && P.me.on;
 const maxHp = (R, P) => powers(R, P) ? P.me.maxHp : R.settings.maxHp;
 const infAmmo = (R, P) => R.settings.infAmmo || (powers(R, P) && P.me.infAmmo);
 function lobby(R) {
-  io.to(R.code).emit('lobby', { code: R.code, mode: R.mode, max: R.max, admin: R.admin, started: R.started, settings: R.settings, assigned: R.assigned, players: [...R.players.values()].map(pub) });
+  io.to(R.code).emit('lobby', { code: R.code, mode: R.mode, max: R.max, admin: R.admin, started: R.started, hasPass: !!R.pass, settings: R.settings, assigned: R.assigned, players: [...R.players.values()].map(pub) });
+  const A = R.players.get(R.admin); if (A) A.sock.emit('roomPass', { pass: R.pass });
 }
 function leave(sock) {
   const code = sock.data.room; if (!code) return; sock.data.room = null; sock.leave(code);
@@ -227,20 +233,28 @@ io.on('connection', sock => {
 
   sock.on('png', (_, ack) => reply(ack, now()));
   sock.on('create', (m, ack) => {
-    leave(sock); const R = newRoom(m && m.mode); rooms.set(R.code, R);
+    leave(sock); const R = newRoom(m && m.mode, m && m.pass); rooms.set(R.code, R);
     const P = addPlayer(R, sock, m); R.admin = P.id;
     reply(ack, { ok: true, code: R.code, id: P.id, name: P.name }); lobby(R);
   });
   sock.on('join', (m, ack) => {
     const R = rooms.get(String(m && m.code || '').toUpperCase().trim());
     if (!R) return reply(ack, { ok: false, err: 'No room with that code. Check it and try again.' });
-    if (R.players.size >= R.max && !R.players.has(sock.id)) return reply(ack, { ok: false, err: R.mode === '1v1' ? 'That 1v1 room already has two players.' : 'That room is full.' });
+    if (R.pass && cleanPass(m && m.pass) !== R.pass && !R.players.has(sock.id)) return reply(ack, { ok: false, err: m && m.pass ? 'Wrong room password.' : 'This room has a password. Enter it to join.', needPass: true });
+    if (R.players.size >= R.max && !R.players.has(sock.id)) return reply(ack, { ok: false, err: R.mode === '1v1' ? 'That 1v1 room already has two players. The admin can switch it to free-for-all to let more people in.' : 'That room is full (8 players).' });
     leave(sock); const P = addPlayer(R, sock, m);
     reply(ack, { ok: true, code: R.code, id: P.id, name: P.name }); lobby(R);
     if (R.started) { sock.emit('start', syncPayload(R)); spawn(R, P); }
   });
   sock.on('leave', () => leave(sock));
   sock.on('disconnect', () => leave(sock));
+  // each player's own superpower settings (only used if the admin allows them)
+  sock.on('me', m => { const { R, P } = ctx(); if (!P || !m) return; P.me = sanitizeMe(m.me); if (P.hp > maxHp(R, P)) P.hp = maxHp(R, P); });
+  sock.on('sp', m => {
+    const { R, P } = ctx(); if (!R || !R.started || !powers(R, P) || !m) return;
+    if (m.a === 'fill' && P.alive) { P.hp = maxHp(R, P); sendHp(R, P); }
+    if (m.a === 'respawnMe') spawn(R, P);
+  });
   sock.on('loadout', m => { const { P } = ctx(); if (P) { const lo = cleanLo(m); P.loadout = { primary: lo.primary || 'ar', secondary: lo.secondary }; } });
   sock.on('chat', m => {
     const { R, P } = ctx(); if (!R || now() - P.lastChat < 400) return; P.lastChat = now();
@@ -353,6 +367,14 @@ io.on('connection', sock => {
         const targets = key === '*' ? [...R.players.values()].filter(X => !R.assigned[X.name]) : [T];
         for (const X of targets) if (X.alive) { equipLo(R, X, lo); sendInv(R, X, X === P ? '' : 'The admin set your loadout'); sendHp(R, X); }
         io.to(R.code).emit('settings', { s: R.settings, as: R.assigned, endsAt: R.endsAt }); break;
+      }
+      case 'room': {
+        if (typeof m.pass === 'string') R.pass = cleanPass(m.pass);
+        if (m.mode === '1v1' || m.mode === 'ffa') {
+          if (m.mode === '1v1' && R.players.size > 2) { P.sock.emit('chat', { n: '', t: 'Can\'t switch to 1v1 while more than 2 players are in the room.' }); }
+          else { R.mode = m.mode; R.max = m.mode === '1v1' ? 2 : 8; }
+        }
+        lobby(R); break;
       }
       case 'clearAssign': delete R.assigned[String(m.k)]; io.to(R.code).emit('settings', { s: R.settings, as: R.assigned, endsAt: R.endsAt }); break;
       case 'me': P.me = sanitizeMe(m.me); if (P.hp > maxHp(R, P)) P.hp = maxHp(R, P); break;

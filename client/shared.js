@@ -20,8 +20,10 @@
   const COLORS = [0xc0392b, 0x2e86de, 0x27ae60, 0x8e44ad, 0xd35400, 0x16a085, 0x95a5a6, 0xf1c40f, 0xe84393, 0x6c5ce7, 0x00b894];
   const DEFAULTS = { scoreLimit: 30, timeMin: 10, maxHp: 100, regen: true, headOnly: false, infAmmo: false, bots: 7, diff: 'medium', lootOn: true, lootEvery: 60,
     odds: { common: 55, rare: 28, epic: 13, legendary: 4 }, pickupsOn: true,
-    allowed: { ar: true, smg: true, shotgun: true, sniper: true, lmg: true, pistol: true, rail: true }, lock: false, spots: ['sniper', 'shotgun', 'lmg', 'smg', 'ar'] };
-  const ME_DEFAULT = { on: true, maxHp: 250, regen: 40, regenDelay: 3, armor: 50, god: false, speed: 1.15, jump: 1.2, doubleJump: true, dmg: 1.25, rof: 1, infAmmo: false, noRecoil: false, radar: true, xray: false,
+    allowed: { ar: true, smg: true, shotgun: true, sniper: true, lmg: true, pistol: true, rail: true }, lock: false, spots: ['sniper', 'shotgun', 'lmg', 'smg', 'ar'],
+    // who may use Superpower mode: 'off' | 'admin' | 'all' | 'list' (names in superList)
+    superMode: 'admin', superList: [] };
+  const ME_DEFAULT = { on: false, maxHp: 250, regen: 40, regenDelay: 3, armor: 50, god: false, speed: 1.15, jump: 1.2, doubleJump: true, dmg: 1.25, rof: 1, infAmmo: false, noRecoil: false, radar: true, xray: false,
     ab: { dash: { on: true, cd: 4 }, heal: { on: true, cd: 20 }, overdrive: { on: true, cd: 30, dur: 6 }, shockwave: { on: true, cd: 15, dmg: 90 } } };
   const SPOTS = [
     { name: 'North container roof', x: 1, y: 2.6, z: 13 }, { name: 'West corner', x: -17, y: 0, z: -9 }, { name: 'Under the crane', x: 0, y: 0, z: 0 },
